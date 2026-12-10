@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import type { Facing } from '../engine/facing';
+import { type Hex, offsetToAxial } from '../engine/hex';
+import { type MapFile, loadMap } from '../engine/map';
+import { type MatchState, createUnit } from '../engine/unit';
+import { confirmOrders, handOverDone, newLoop, playbackDone } from './hotseat';
+import type { Order } from '../engine/orders';
+
+const at = (col: number, row: number): Hex => offsetToAxial({ col, row });
+const N: Facing = 4;
+const S: Facing = 1;
+
+const map = loadMap({
+  id: 'loop',
+  name: 'Loop',
+  width: 5,
+  height: 7,
+  budget: 1000,
+  terrain: Array(7).fill('.....'),
+  elevation: Array(7).fill('00000'),
+  zones: ['BBBBB', '.....', '.....', '.....', '.....', '.....', 'AAAAA'],
+  defaultArmy: {
+    A: [{ type: 'infantry', size: 'medium', col: 0, row: 6, facing: N }],
+    B: [{ type: 'infantry', size: 'medium', col: 0, row: 0, facing: S }],
+  },
+} satisfies MapFile);
+
+const a1 = createUnit('A1', 'A', 'infantry', 'medium', at(2, 6), N);
+const b1 = createUnit('B1', 'B', 'infantry', 'medium', at(2, 0), S);
+const start: MatchState = { map, units: [a1, b1], turn: 1, rng: 1 };
+
+const moveA: Order = { kind: 'move', unitId: 'A1', path: [at(2, 6), at(2, 5)] };
+const moveB: Order = { kind: 'move', unitId: 'B1', path: [at(2, 0), at(2, 1)] };
+
+describe('pass-and-play turn loop', () => {
+  it('starts with Blue planning turn 1', () => {
+    const loop = newLoop(start);
+    expect(loop.phase).toEqual({ kind: 'planning', player: 'A' });
+    expect(loop.match.turn).toBe(1);
+  });
+
+  it('Blue confirms, the device is handed to Red, then Red plans', () => {
+    let loop = confirmOrders(newLoop(start), [moveA]);
+    expect(loop.phase).toEqual({ kind: 'handover', to: 'B' });
+    expect(loop.match).toBe(start); // nothing resolves yet
+    loop = handOverDone(loop);
+    expect(loop.phase).toEqual({ kind: 'planning', player: 'B' });
+  });
+
+  it('after Red confirms, the turn resolves and plays back from the old state', () => {
+    let loop = handOverDone(confirmOrders(newLoop(start), [moveA]));
+    loop = confirmOrders(loop, [moveB]);
+    expect(loop.phase.kind).toBe('playback');
+    if (loop.phase.kind !== 'playback') return;
+    expect(loop.phase.from).toBe(start);
+    expect(loop.phase.events.filter((e) => e.kind === 'moved').map((e) => e.unitId)).toEqual([
+      'A1',
+      'B1',
+    ]);
+    expect(loop.match.turn).toBe(2);
+    expect(loop.match.units.find((u) => u.id === 'A1')!.position).toEqual(at(2, 5));
+  });
+
+  it('after playback the device goes back to Blue for the next turn', () => {
+    let loop = handOverDone(confirmOrders(newLoop(start), [moveA]));
+    loop = playbackDone(confirmOrders(loop, [moveB]));
+    expect(loop.phase).toEqual({ kind: 'handover', to: 'A' });
+    loop = handOverDone(loop);
+    expect(loop.phase).toEqual({ kind: 'planning', player: 'A' });
+    expect(loop.match.turn).toBe(2);
+  });
+
+  it('steps out of order are ignored', () => {
+    const loop = newLoop(start);
+    expect(handOverDone(loop)).toBe(loop);
+    expect(playbackDone(loop)).toBe(loop);
+    const handing = confirmOrders(loop, []);
+    expect(confirmOrders(handing, [])).toBe(handing);
+  });
+});
