@@ -3,8 +3,8 @@
  *
  * `resolveTurn(state, ordersA, ordersB)` returns a new state and the ordered
  * list of what happened, without modifying its input. Phases so far: movement,
- * then shock (src/engine/shock.ts). Volleys, melee and morale arrive with their
- * milestones.
+ * shock (src/engine/shock.ts) and melee (src/engine/melee.ts). Volleys and
+ * morale arrive with their milestones.
  *
  * Movement runs in ticks of 1 MP. Each tick, every moving unit pays 1 MP
  * toward its next step and enters that hex on the tick its full cost (terrain
@@ -24,6 +24,7 @@ import type { PlayerId } from './map';
 import { type Order, ordersForTurn } from './orders';
 import { type MoveStep, checkMove } from './range';
 import { type RngState, nextFloat } from './rng';
+import { type MeleeEvent, meleePhase } from './melee';
 import { type ShockEvent, shockPhase } from './shock';
 import type { MatchState, Unit } from './unit';
 
@@ -53,7 +54,8 @@ export type TurnEvent =
       readonly charged: boolean;
     }
   | { readonly kind: 'turned'; readonly unitId: string; readonly facing: Facing }
-  | ShockEvent;
+  | ShockEvent
+  | MeleeEvent;
 
 export interface TurnResult {
   readonly state: MatchState;
@@ -79,9 +81,10 @@ export function resolveTurn(
   const orders = [...ordersForTurn(state, 'A', ordersA), ...ordersForTurn(state, 'B', ordersB)];
   const moved = movementPhase(state, orders);
   const shocked = shockPhase(moved.state, moved.events);
+  const fought = meleePhase(shocked.state, orders, shocked.events);
   return {
-    state: { ...shocked.state, turn: state.turn + 1 },
-    events: [...moved.events, ...shocked.events],
+    state: { ...fought.state, turn: state.turn + 1 },
+    events: [...moved.events, ...shocked.events, ...fought.events],
   };
 }
 

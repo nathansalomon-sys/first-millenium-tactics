@@ -3,8 +3,8 @@
  * engine checks (GDD → Turn structure → Orders). The client, the AI and later
  * the server all give orders this way.
  *
- * This covers Move and Hold. Volley arrives with combat, Disengage with
- * morale and engagement.
+ * This covers Move and Hold (with an optional melee target). Volley arrives
+ * with volleys, Disengage with morale and engagement.
  */
 import type { Facing } from './facing';
 import { turnCost, turnSteps } from './facing';
@@ -27,6 +27,12 @@ export interface HoldOrder {
   readonly unitId: string;
   /** Optional rotation in place. */
   readonly facing?: Facing;
+  /**
+   * Optional melee target: the id of the enemy to fight if it is next to the
+   * unit and in its front arc when melee comes (decided 2026-12-10). Otherwise
+   * the unit fights the weakest enemy in its front arc.
+   */
+  readonly target?: string;
 }
 
 export type Order = MoveOrder | HoldOrder;
@@ -55,6 +61,11 @@ export function orderProblem(state: MatchState, player: PlayerId, order: Order):
       return check.ok ? null : check.reason;
     }
     case 'hold': {
+      if (order.target !== undefined) {
+        const target = state.units.find((u) => u.id === order.target);
+        if (target === undefined) return `No unit "${order.target}" to target`;
+        if (target.owner === unit.owner) return 'The melee target must be an enemy unit';
+      }
       if (order.facing === undefined || order.facing === unit.facing) return null;
       const cost = turnCost(turnSteps(unit.facing, order.facing), isEngaged(state, unit));
       const mp = mpThisTurn(state, unit);
