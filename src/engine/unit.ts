@@ -6,6 +6,7 @@ import { type UnitSize, type UnitType, sizes, unitMp, units } from '../data';
 import type { Facing } from './facing';
 import { type Hex, hexKey } from './hex';
 import { type GameMap, PLAYERS, type PlayerId, isPassable } from './map';
+import type { Order } from './orders';
 import { type RngState, createRng } from './rng';
 
 export type UnitStatus = 'steady' | 'routing' | 'destroyed' | 'fled';
@@ -23,8 +24,8 @@ export interface Unit {
   /** Volleys left; 0 for units that cannot shoot. */
   readonly ammo: number;
   readonly status: UnitStatus;
-  /** Repeated when the turn timer runs out. The order type arrives with the orders ticket. */
-  readonly lastOrder: null;
+  /** Repeated when the player gives this unit no new order. */
+  readonly lastOrder: Order | null;
 }
 
 export interface MatchState {
