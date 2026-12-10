@@ -86,7 +86,7 @@ There are three unit types, each with one defining trait. Each type comes in thr
 | Medium | 100 | ×1.0            | 0           | 0.5 MP                                     | ×1.0             |
 | Large  | 150 | ×1.5            | −1          | 1 MP                                       | ×1.3             |
 
-**Turning.** Turning one facing step (60°) costs 1 MP, except the first step a unit turns each turn, which is free. Engaged units get no free step. After a move, the unit faces the direction of its last step unless its order adds a turn. The size-based turning costs in the table above are not used in the MVP; they stay in the data for tuning.
+**Turning.** Turning one facing step (60°) costs 1 MP, except the first step a unit turns each turn, which is free. Engaged units get no free step. After a move, the unit faces the direction of its last step unless its order adds a turn: of the two corners beside the hexside it last stepped across, it faces the one nearer its facing before that step (decided 2026-12-10). The size-based turning costs in the table above are not used in the MVP; they stay in the data for tuning.
 
 No unit spans more than one hex in the MVP. The Large cap keeps big armies built as several adjacent units, which preserves flanking.
 

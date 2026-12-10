@@ -88,8 +88,8 @@ export function turnCost(steps: number, engaged: boolean, freeStepUsed = false):
 /**
  * The facing after stepping through hexside `step`. The unit ends on one of the
  * two corners beside that hexside: the one closer to its facing before the
- * step. (Pending Nathan's decision on how "faces the direction of its last
- * step" works with corner facing.)
+ * step (decided 2026-12-10, see docs/DECISIONS.md). The two candidates are
+ * never equally near, so there is no tie.
  */
 export function facingAfterStep(before: Facing, step: Direction): Facing {
   const clockwise = step as Facing; // corner between `step` and `step + 1`

@@ -94,7 +94,7 @@ describe('turning (GDD: Units → Turning)', () => {
   });
 });
 
-describe('facing after a step (pending decision)', () => {
+describe('facing after a step (decided 2026-12-10)', () => {
   it('a straight advance keeps the facing', () => {
     // Facing corner 1 (south), stepping SE (1) or SW (2): both sides of the faced corner.
     expect(facingAfterStep(1, 1)).toBe(1);
