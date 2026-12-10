@@ -29,21 +29,20 @@ The first full playtest of the rules is possible at the end of M5 (pass-and-play
 
 Spotted while reading the GDD for these tickets. Each needs a design decision before the ticket that depends on it. Raise them as Design question issues.
 
-| Gap                                                                                                                                                                            | Needed by |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| **Hex orientation**: pointy-top or flat-top?                                                                                                                                   | B-02      |
-| **Phone orientation**: landscape only, or portrait too?                                                                                                                        | B-02      |
-| **Size names**: Small / Medium / Large, or Light / Medium / Heavy?                                                                                                             | B-07      |
-| **Turning cost**: is it charged only for the difference between starting and final facing, or for every change of direction along the path? Must a unit face the way it moves? | B-09      |
-| **Rotating on Hold**: does it use the same turning cost, and is there a limit?                                                                                                 | B-11      |
-| **Crossing paths**: can two units swap hexes or pass through each other in the same tick? Can a unit pass through a friendly unit's hex?                                       | B-13      |
-| **Contact during movement**: if an enemy moves next to a unit mid-turn, does that unit stop at once, and does it still count as charging?                                      | B-13      |
-| **Tick accounting**: is a hex that costs 2 or 3 MP entered on the tick when its full cost has been paid?                                                                       | B-13      |
-| **Volley at a hex the target left**: movement resolves before volleys. Does the volley miss, or follow the unit?                                                               | M4        |
-| **Melee target**: when several enemies are in a unit's front arc, which one does it attack?                                                                                    | M4        |
-| **Woods melee penalty**: cavalry only, or every unit?                                                                                                                          | M4        |
-| **Rout direction** when no enemy is visible, and when the path to its own edge is blocked.                                                                                     | M5        |
-| **Timers** in pass-and-play and against the AI: on or off?                                                                                                                     | M8        |
+| Gap                                                                                                                                       | Needed by |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| **Hex orientation**: pointy-top or flat-top?                                                                                              | B-02      |
+| **Phone orientation**: landscape only, or portrait too?                                                                                   | B-02      |
+| **Size names**: Small / Medium / Large, or Light / Medium / Heavy?                                                                        | B-07      |
+| **Rotating on Hold**: does it use the same turning cost, and is there a limit?                                                            | B-11      |
+| **Crossing paths**: can two units swap hexes or pass through each other in the same tick? Can a unit pass through a friendly unit's hex?  | B-13      |
+| **Contact during movement**: if an enemy moves next to a unit mid-turn, does that unit stop at once, and does it still count as charging? | B-13      |
+| **Tick accounting**: is a hex that costs 2 or 3 MP entered on the tick when its full cost has been paid?                                  | B-13      |
+| **Volley at a hex the target left**: movement resolves before volleys. Does the volley miss, or follow the unit?                          | M4        |
+| **Melee target**: when several enemies are in a unit's front arc, which one does it attack?                                               | M4        |
+| **Woods melee penalty**: cavalry only, or every unit?                                                                                     | M4        |
+| **Rout direction** when no enemy is visible, and when the path to its own edge is blocked.                                                | M5        |
+| **Timers** in pass-and-play and against the AI: on or off?                                                                                | M8        |
 
 ---
 
