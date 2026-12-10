@@ -6,10 +6,11 @@ Newest first. Add a dated line whenever a design or technical decision is made, 
 
 Raised by any studio role (see `studio/README.md`). The producer brings each to Nathan; once answered, move it to a dated entry below and update the GDD and issues it affects.
 
-| #   | Question                                                                                       | Working assumption in the code (until answered)                                                                               | Raised in |
-| --- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Q6  | A volley arriving from range exactly on the line between two arcs: which arc?                  | Arcs at range are split by angle (front within 60° of the facing, flank to 120°); exact ties count in the more protected arc. | #5        |
-| Q7  | Moving uphill: +1 MP per step, or +1 per level climbed when a step climbs two levels (0 to 2)? | +1 per uphill step. River Crossing has no 0-to-2 steps, so nothing depends on it yet.                                         | #3        |
+| #   | Question                                                                                                     | Working assumption in the code (until answered)                                                                               | Raised in |
+| --- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Q6  | A volley arriving from range exactly on the line between two arcs: which arc?                                | Arcs at range are split by angle (front within 60° of the facing, flank to 120°); exact ties count in the more protected arc. | #5        |
+| Q7  | Moving uphill: +1 MP per step, or +1 per level climbed when a step climbs two levels (0 to 2)?               | +1 per uphill step. River Crossing has no 0-to-2 steps, so nothing depends on it yet.                                         | #3        |
+| Q8  | Routing units are hit as if from the rear: does cavalry get its own rear bonus (×2.5) there, or always ×2.0? | The attacker's normal rear multiplier, so cavalry ×2.5 and others ×2.0.                                                       | #10       |
 
 ## Provisional — to confirm
 

@@ -1,0 +1,134 @@
+/**
+ * Damage numbers (GDD → Combat model). Pure functions: they say how much an
+ * attack would deal and where it lands, and leave it to the resolution phases
+ * to decide who attacks whom.
+ *
+ *   melee / volley:  D = Atk × (HP / 100) × M_arc × M_terrain × M_morale × M_general × (1 − R_front) × U(0.85, 1.15)
+ *   shock:           S = Shock × M_size × M_arc × M_general × (1 − R_front)
+ *
+ * The functions here return D and S *before* the random spread, so tests can
+ * check the formula exactly; `rollSpread` draws the ±15% from the match seed.
+ *
+ * Not yet: M_general is 1 until generals arrive (GDD → Army building &
+ * generals). The woods melee penalty waits on Nathan's answer (cavalry only,
+ * or every unit) and arrives with the melee phase.
+ */
+import { type Arc, arcMultiplier, moraleMultiplier, rules, sizes, terrain, units } from '../data';
+import { arcOf } from './facing';
+import { type Hex, hexDistance } from './hex';
+import { type GameMap, cellAt } from './map';
+import { type Roll, type RngState, nextInRange } from './rng';
+import type { Unit } from './unit';
+
+export type AttackKind = 'melee' | 'volley' | 'shock';
+
+export interface Damage {
+  /** Damage before the random spread. */
+  readonly amount: number;
+  /** The arc the attack lands in, as the defender sees it. */
+  readonly arc: Arc;
+}
+
+/** The arc an attack lands in. Routing units are always hit as if from the rear (GDD). */
+export function attackArc(attacker: Unit, defender: Unit): Arc {
+  if (defender.status === 'routing') return rules.rout.damageAlwaysResolvedAs as Arc;
+  return arcOf(defender.position, defender.facing, attacker.position);
+}
+
+/** Attacking downhill ×1.2, uphill ×0.8, level ×1 (GDD → Board & terrain). */
+export function elevationMultiplier(map: GameMap, from: Hex, to: Hex): number {
+  const a = cellAt(map, from)?.elevation ?? 0;
+  const b = cellAt(map, to)?.elevation ?? 0;
+  if (a > b) return rules.elevation.attackDownhillMultiplier;
+  if (a < b) return rules.elevation.attackUphillMultiplier;
+  return 1;
+}
+
+/** The defender's front damage reduction, which applies only to front-arc hits. */
+function frontReduction(defender: Unit, arc: Arc): number {
+  return arc === 'front' ? units[defender.type].frontDamageReduction : 0;
+}
+
+/**
+ * Everything in the melee/volley formula except Atk and the spread:
+ * (HP / 100) × M_arc × M_terrain (elevation) × M_morale × (1 − R_front).
+ */
+export function attackMultiplier(
+  map: GameMap,
+  attacker: Unit,
+  defender: Unit,
+): { readonly multiplier: number; readonly arc: Arc } {
+  const arc = attackArc(attacker, defender);
+  const multiplier =
+    (attacker.hp / 100) *
+    arcMultiplier(attacker.type, arc) *
+    elevationMultiplier(map, attacker.position, defender.position) *
+    moraleMultiplier(attacker.morale) *
+    (1 - frontReduction(defender, arc));
+  return { multiplier, arc };
+}
+
+/** Melee damage, before the spread. Archers take extra melee damage (GDD → Units). */
+export function meleeDamage(map: GameMap, attacker: Unit, defender: Unit): Damage {
+  const { multiplier, arc } = attackMultiplier(map, attacker, defender);
+  const taken = units[defender.type].meleeDamageTaken;
+  return { amount: units[attacker.type].melee * multiplier * taken, arc };
+}
+
+/** Volley damage, before the spread: range falloff and shooting into woods on top. */
+export function volleyDamage(map: GameMap, attacker: Unit, defender: Unit): Damage {
+  const volley = units[attacker.type].volley;
+  const arc = attackArc(attacker, defender);
+  if (volley === null) return { amount: 0, arc };
+  const { multiplier } = attackMultiplier(map, attacker, defender);
+  const range = hexDistance(attacker.position, defender.position);
+  const falloff: Record<string, number> = rules.volley.rangeFalloff;
+  const into = cellAt(map, defender.position)?.terrain ?? 'open';
+  const cover = terrain[into as keyof typeof terrain].volleyIntoMultiplier;
+  return { amount: volley.attack * multiplier * (falloff[String(range)] ?? 0) * cover, arc };
+}
+
+/**
+ * Shock damage from a charge. It does not depend on HP or morale. Cavalry
+ * shock is halved when charging an infantry front, into woods, or uphill, and
+ * these penalties stack.
+ */
+export function shockDamage(map: GameMap, attacker: Unit, defender: Unit): Damage {
+  const arc = attackArc(attacker, defender);
+  let amount =
+    units[attacker.type].shock *
+    sizes[attacker.size].shockMultiplier *
+    arcMultiplier(attacker.type, arc) *
+    (1 - frontReduction(defender, arc));
+  if (attacker.type === 'cavalry') {
+    const penalty = rules.shock.cavalryPenaltyMultiplier;
+    const into = cellAt(map, defender.position)?.terrain;
+    if (defender.type === 'infantry' && arc === 'front') amount *= penalty;
+    if (into === 'woods') amount *= penalty;
+    if (elevationMultiplier(map, attacker.position, defender.position) < 1) amount *= penalty;
+  }
+  return { amount, arc };
+}
+
+/** The seeded ±15% spread, U(0.85, 1.15). */
+export function rollSpread(rng: RngState): Roll<number> {
+  const { min, max } = rules.damage.randomSpread;
+  return nextInRange(rng, min, max);
+}
+
+/**
+ * Where damage lands (GDD → Combat model). A steady unit takes it all on
+ * endurance plus a bleed share on HP; a routing unit takes it all on HP.
+ * Neither goes below 0.
+ */
+export function applyDamage(unit: Unit, kind: AttackKind, amount: number): Unit {
+  if (unit.status === 'routing') {
+    return { ...unit, hp: Math.max(0, unit.hp - amount) };
+  }
+  const bleed = rules.damage.bleedToHpWhileSteady[kind];
+  return {
+    ...unit,
+    endurance: Math.max(0, unit.endurance - amount),
+    hp: Math.max(0, unit.hp - amount * bleed),
+  };
+}
