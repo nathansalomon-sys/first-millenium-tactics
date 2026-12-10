@@ -9,13 +9,20 @@
  * - a reachable hex while your unit is selected: Move there along the
  *   engine's path; tap the same hex again to cycle the final facing;
  * - the selected unit again: rotate it in place (Hold), cycling facings;
+ * - an enemy next to your selected unit and in its front arc: make it the
+ *   unit's melee target (tap again to clear);
+ * - while aiming selected archers (the Shoot button): a hex they can shoot
+ *   sets a Volley, keeping a 1-hex move already planned as its step;
  * - anything else: deselect.
  */
-import { FACINGS, type Facing, rotateFacing } from '../engine/facing';
-import { type Hex, hexEquals, hexKey } from '../engine/hex';
+import { rules, units } from '../data';
+import { FACINGS, type Facing, arcOf, rotateFacing } from '../engine/facing';
+import { type Hex, hexDistance, hexEquals, hexKey, hexesInRange } from '../engine/hex';
+import { isOnMap } from '../engine/map';
 import type { PlayerId } from '../engine/map';
 import { type Order, orderProblem } from '../engine/orders';
 import { type Reach, checkMove, movementRange } from '../engine/range';
+import { volleyProblem, volleyRange } from '../engine/sight';
 import { type MatchState, type Unit, unitAt } from '../engine/unit';
 
 export interface Plan {
@@ -24,10 +31,12 @@ export interface Plan {
   readonly orders: Readonly<Record<string, Order>>;
   readonly selected: string | null;
   readonly confirmed: boolean;
+  /** Selected archers are choosing a hex to shoot. */
+  readonly aiming: boolean;
 }
 
 export function newPlan(player: PlayerId): Plan {
-  return { player, orders: {}, selected: null, confirmed: false };
+  return { player, orders: {}, selected: null, confirmed: false, aiming: false };
 }
 
 export function selectedUnit(state: MatchState, plan: Plan): Unit | null {
@@ -42,19 +51,108 @@ export function selectedRange(state: MatchState, plan: Plan): Map<string, Reach>
 }
 
 export function tap(state: MatchState, plan: Plan, h: Hex | null): Plan {
-  if (h === null) return { ...plan, selected: null };
+  if (h === null) return { ...plan, selected: null, aiming: false };
   const tapped = unitAt(state, h);
   const selected = selectedUnit(state, plan);
 
-  if (plan.confirmed) return { ...plan, selected: tapped?.id ?? null };
+  if (plan.confirmed) return { ...plan, selected: tapped?.id ?? null, aiming: false };
+
+  if (plan.aiming && selected !== null) {
+    const volley = volleyAt(state, plan, selected, h);
+    if (volley !== null) return { ...setOrder(plan, volley), aiming: false };
+    plan = { ...plan, aiming: false };
+  }
 
   if (selected !== null && selected.owner === plan.player) {
+    if (tapped !== undefined && tapped.owner !== selected.owner) {
+      const meleeTarget = toggleMeleeTarget(plan, selected, tapped);
+      if (meleeTarget !== null) return meleeTarget;
+    }
     if (tapped !== undefined && tapped.id === selected.id)
       return rotateInPlace(state, plan, selected);
     const reach = movementRange(state, selected).get(hexKey(h));
     if (reach !== undefined) return moveTo(state, plan, selected, reach);
   }
   return { ...plan, selected: tapped?.id ?? null };
+}
+
+/** Where the selected unit will stand when it shoots: after a planned 1-hex move, or where it is. */
+function shootingPath(plan: Plan, unit: Unit): readonly Hex[] | null {
+  const order = plan.orders[unit.id];
+  const path = order !== undefined && order.kind !== 'hold' ? order.path : undefined;
+  if (path === undefined || path.length < 2) return [unit.position];
+  return path.length - 1 <= rules.volley.maxHexesMovedBeforeVolley ? path : null;
+}
+
+/** Shoot mode on or off. Only your archers with ammo, after at most a 1-hex move. */
+export function toggleAim(state: MatchState, plan: Plan): Plan {
+  const unit = selectedUnit(state, plan);
+  const can =
+    unit !== null &&
+    unit.owner === plan.player &&
+    !plan.confirmed &&
+    units[unit.type].volley !== null &&
+    unit.ammo >= rules.volley.ammoPerVolley &&
+    shootingPath(plan, unit) !== null;
+  return { ...plan, aiming: can && !plan.aiming };
+}
+
+/** The hexes the selected archers could shoot this turn, by hex key, while aiming. */
+export function selectedTargets(state: MatchState, plan: Plan): Map<string, Hex> {
+  const unit = selectedUnit(state, plan);
+  const result = new Map<string, Hex>();
+  if (!plan.aiming || unit === null) return result;
+  const path = shootingPath(plan, unit);
+  if (path === null) return result;
+  const from = path[path.length - 1]!;
+  const [, max] = volleyRange(state.map, unit, from, from);
+  for (const h of hexesInRange(from, max + rules.elevation.archerRangeBonusFromHigherGround)) {
+    if (isOnMap(state.map, h) && volleyProblem(state, unit, from, h) === null)
+      result.set(hexKey(h), h);
+  }
+  return result;
+}
+
+function volleyAt(state: MatchState, plan: Plan, unit: Unit, h: Hex): Order | null {
+  if (!selectedTargets(state, plan).has(hexKey(h))) return null;
+  const path = shootingPath(plan, unit)!;
+  return {
+    kind: 'volley',
+    unitId: unit.id,
+    target: h,
+    ...(path.length > 1 ? { path } : {}),
+  };
+}
+
+/** Set or clear an adjacent front-arc enemy as the unit's melee target, or null if it isn't one. */
+function toggleMeleeTarget(plan: Plan, unit: Unit, enemy: Unit): Plan | null {
+  if (hexDistance(unit.position, enemy.position) !== 1) return null;
+  if (arcOf(unit.position, unit.facing, enemy.position) !== 'front') return null;
+  const current = plan.orders[unit.id];
+  const facing = current?.kind === 'hold' ? current.facing : undefined;
+  if (current?.kind === 'hold' && current.target === enemy.id) {
+    if (facing === undefined) return clearOrder(plan, unit.id);
+    return setOrder(plan, { kind: 'hold', unitId: unit.id, facing });
+  }
+  return setOrder(plan, {
+    kind: 'hold',
+    unitId: unit.id,
+    ...(facing !== undefined ? { facing } : {}),
+    target: enemy.id,
+  });
+}
+
+/** True if one of the shooter's own units will be standing in its volley's target hex. */
+export function friendlyFireRisk(state: MatchState, plan: Plan, shooterId: string): boolean {
+  const order = plan.orders[shooterId];
+  if (order?.kind !== 'volley') return false;
+  return state.units.some((u) => {
+    if (u.id === shooterId || u.owner !== plan.player || u.status !== 'steady') return false;
+    const own = plan.orders[u.id];
+    const path = own !== undefined && own.kind !== 'hold' ? own.path : undefined;
+    const end = path !== undefined && path.length > 1 ? path[path.length - 1]! : u.position;
+    return hexEquals(end, order.target);
+  });
 }
 
 export function clearOrder(plan: Plan, unitId: string): Plan {
@@ -64,7 +162,7 @@ export function clearOrder(plan: Plan, unitId: string): Plan {
 }
 
 export function confirm(plan: Plan): Plan {
-  return { ...plan, confirmed: true, selected: null };
+  return { ...plan, confirmed: true, selected: null, aiming: false };
 }
 
 function setOrder(plan: Plan, order: Order): Plan {
