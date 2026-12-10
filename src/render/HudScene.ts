@@ -4,8 +4,9 @@
  * scene so the board camera's zoom and pan never move it.
  */
 import Phaser from 'phaser';
-import { type TerrainType, rules, terrain } from '../data';
+import { type TerrainType, rules, sizes, terrain, units } from '../data';
 import type { Cell } from '../engine/map';
+import { type Unit, mpOf } from '../engine/unit';
 import { HEADER_HEIGHT, HEX_SELECTED } from './BoardScene';
 import { px } from './screen';
 import { UI } from './theme';
@@ -14,6 +15,7 @@ interface Selection {
   col: number;
   row: number;
   cell: Cell;
+  unit: Unit | null;
 }
 
 export class HudScene extends Phaser.Scene {
@@ -80,10 +82,12 @@ export class HudScene extends Phaser.Scene {
 
   private show(selection: Selection | null): void {
     if (selection === null) {
-      this.info.setColor(UI.mutedText).setText('Tap a hex to see its terrain');
+      this.info.setColor(UI.mutedText).setText('Tap a unit or a hex');
       return;
     }
-    this.info.setColor(UI.text).setText(describeCell(selection.cell));
+    this.info
+      .setColor(UI.text)
+      .setText(selection.unit ? describeUnit(selection.unit) : describeCell(selection.cell));
   }
 }
 
@@ -101,5 +105,23 @@ export function describeCell(cell: Cell): string {
     parts.push(`Move ${costs.default} MP${others.length > 0 ? ` (${others.join(', ')})` : ''}`);
     if (cell.elevation > 0) parts.push(`+${rules.elevation.uphillMoveCost} uphill`);
   }
+  return parts.join(' · ');
+}
+
+const FACING_NAMES = ['SE', 'S', 'SW', 'NW', 'N', 'NE'] as const;
+
+/** One line describing a unit, e.g. "Blue · Medium Infantry · HP 100 · End 100 · Morale 70 · 3 MP". */
+export function describeUnit(unit: Unit): string {
+  const owner = unit.owner === 'A' ? 'Blue' : 'Red';
+  const parts = [
+    owner,
+    `${sizes[unit.size].name} ${units[unit.type].name}`,
+    `HP ${unit.hp}`,
+    `End ${unit.endurance}`,
+    `Morale ${unit.morale}`,
+    `${mpOf(unit)} MP`,
+    `Facing ${FACING_NAMES[unit.facing]}`,
+  ];
+  if (unit.type === 'archers') parts.push(`Ammo ${unit.ammo}`);
   return parts.join(' · ');
 }

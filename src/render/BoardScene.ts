@@ -8,8 +8,17 @@
  */
 import Phaser from 'phaser';
 import riverCrossing from '../data/maps/river-crossing.json';
-import { type Hex, axialToOffset, offsetToAxial } from '../engine/hex';
-import { type GameMap, type MapFile, cellAt, loadMap } from '../engine/map';
+import { arcOfSide } from '../engine/facing';
+import {
+  DIRECTIONS,
+  type Hex,
+  axialToOffset,
+  hexEquals,
+  neighbor,
+  offsetToAxial,
+} from '../engine/hex';
+import { type GameMap, type MapFile, cellAt, isOnMap, loadMap } from '../engine/map';
+import { type MatchState, type Unit, createMatch, unitAt } from '../engine/unit';
 import {
   type Point,
   type Size,
@@ -23,6 +32,7 @@ import {
 } from './layout';
 import { px } from './screen';
 import { BOARD, UI, drawTerrainSymbol, hexFill } from './theme';
+import { ARC_TINT, drawToken } from './tokens';
 
 /** Hex radius in world pixels. The camera zoom scales it to the screen. */
 const HEX_SIZE = 48;
@@ -39,8 +49,11 @@ export const HEX_SELECTED = 'hex-selected';
 
 export class BoardScene extends Phaser.Scene {
   private map!: GameMap;
+  private match!: MatchState;
   private board!: Size;
   private highlight!: Phaser.GameObjects.Graphics;
+  private tokens!: Phaser.GameObjects.Graphics;
+  private selectedUnit: Unit | null = null;
 
   private zoom = 1;
   private center: Point = { x: 0, y: 0 };
@@ -61,8 +74,13 @@ export class BoardScene extends Phaser.Scene {
     const px = boardPixelSize(this.map.width, this.map.height, HEX_SIZE);
     this.board = { width: px.x, height: px.y };
 
+    // Fixed seed for now: nothing random happens until turns resolve.
+    this.match = createMatch(this.map, 1);
+
     this.drawMap();
     this.highlight = this.add.graphics();
+    this.tokens = this.add.graphics();
+    this.drawUnits();
 
     this.input.addPointer(1);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
@@ -115,19 +133,45 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
+  private drawUnits(): void {
+    this.tokens.clear();
+    for (const unit of this.match.units) {
+      const { col, row } = axialToOffset(unit.position);
+      const selected = this.selectedUnit !== null && this.selectedUnit.id === unit.id;
+      drawToken(this.tokens, unit, cellCenter(col, row, HEX_SIZE), HEX_SIZE, selected);
+    }
+  }
+
+  /** Tapping a unit selects it and shows its arcs; tapping ground inspects the hex. */
   private select(hex: Hex | null): void {
     this.highlight.clear();
+    const unit = hex === null ? undefined : unitAt(this.match, hex);
+    this.selectedUnit = unit ?? null;
+    this.drawUnits();
     if (hex === null) {
       this.game.events.emit(HEX_SELECTED, null);
       return;
     }
     const cell = cellAt(this.map, hex)!;
     const { col, row } = axialToOffset(hex);
-    const corners = hexCorners(cellCenter(col, row, HEX_SIZE), HEX_SIZE * 0.94);
-    this.highlight.lineStyle(HEX_SIZE * 0.12, BOARD.highlight, 1);
-    tracePolygon(this.highlight, corners);
-    this.highlight.strokePath();
-    this.game.events.emit(HEX_SELECTED, { hex, col, row, cell });
+
+    if (unit !== undefined) {
+      // Tint the six neighbors by the arc they fall in: front, flank, rear.
+      for (const side of DIRECTIONS) {
+        const n = neighbor(hex, side);
+        if (!isOnMap(this.map, n)) continue;
+        const o = axialToOffset(n);
+        this.highlight.fillStyle(ARC_TINT[arcOfSide(unit.facing, side)], 0.45);
+        tracePolygon(this.highlight, hexCorners(cellCenter(o.col, o.row, HEX_SIZE), HEX_SIZE));
+        this.highlight.fillPath();
+      }
+    } else {
+      const corners = hexCorners(cellCenter(col, row, HEX_SIZE), HEX_SIZE * 0.94);
+      this.highlight.lineStyle(HEX_SIZE * 0.12, BOARD.highlight, 1);
+      tracePolygon(this.highlight, corners);
+      this.highlight.strokePath();
+    }
+    this.game.events.emit(HEX_SELECTED, { hex, col, row, cell, unit: unit ?? null });
   }
 
   // -------------------------------------------------------------------------
