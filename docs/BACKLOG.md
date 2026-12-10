@@ -2,6 +2,8 @@
 
 Milestones follow the build order in `docs/GDD.md`. The first four milestones have draft tickets written in the issue template's format, ready to paste into GitHub issues and edit. Later milestones are outlines to turn into tickets when they get close.
 
+> **GitHub issues are the master ticket list** (decided 2026-12-10). The draft tickets below (`B-01`, …) are kept for reference only and are not kept up to date; where they differ from an issue or the GDD, the issue and the GDD win. For example, B-08 still describes the old one-hexside facing.
+
 Ticket ids here (`B-01`, …) are placeholders. GitHub assigns the real issue numbers.
 
 ## Milestones

@@ -6,11 +6,7 @@ Newest first. Add a dated line whenever a design or technical decision is made, 
 
 Raised by any studio role (see `studio/README.md`). The producer brings each to Nathan; once answered, move it to a dated entry below and update the GDD and issues it affects.
 
-| #   | Question                                                          | The conflict                                                                                                                                                                                                                                                          | Blocks                    |
-| --- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| Q1  | Does a unit face one hexside or a corner?                         | `docs/GDD.md` (Board and facing) says each unit faces one of the 6 hexsides, with a 3-side front, 2-side flank and 1-side rear. Issue #5 says a unit faces the corner between 2 hexsides, with a 2-side front, 2-side flank and 2-side rear.                          | #5 and all combat arcs    |
-| Q2  | Do we keep the square-grid variant from issue #4?                 | The GDD describes a hex board only. Issue #4 adds a square map toggle so the two can be compared. Keeping it means the engine needs a grid interface that both shapes share.                                                                                          | #4, grid code design      |
-| Q3  | Which ticket list is canonical: GitHub issues or the backlog doc? | Issues #2–#14 ("MVP 1–13") and `docs/BACKLOG.md` (B-01 to B-14, milestones M0–M10) split the work differently. The studio uses GitHub issues as its queue, so the proposal is to make issues canonical and keep `docs/BACKLOG.md` for milestones and rules gaps only. | Producer's queue ordering |
+None right now.
 
 ## Provisional — to confirm
 
@@ -23,6 +19,12 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 | Data file shapes  | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                                             |
 | Woods melee       | ×0.7 melee in woods applies to cavalry only         | The GDD sentence can be read as cavalry-only or as all units.                                          |
 | Phone orientation | The placeholder board fits any screen               | In portrait, a 20 × 14 board has very small hexes. Landscape-only may be needed.                       |
+
+## 2026-12-10
+
+- **Facing: units face a hex corner** (Nathan). A unit points at the corner between two adjacent hexsides, giving 6 facings. The facing wedge on the token is the unit's facing arrow. Arcs: front = the 2 hexsides beside the faced corner, flank = the next hexside each way, rear = the 2 opposite hexsides. This replaces the GDD's original "faces one hexside, 3/2/1 arcs". GDD updated in the same pull request. The engine's `Direction` (0–5) currently names hexsides, so the facing type needs redefining as a corner index in issue #5. Turning rules and the cavalry flank bonus proposed in #5 are not decided by this entry.
+- **Square grid moves to the backlog** (Nathan). It is for later iteration and experimentation, not part of the MVP. Issue #4 is labeled `backlog`. Engine code does not need a shared hex/square grid interface for now.
+- **GitHub issues are the master ticket list** (Nathan). `docs/BACKLOG.md` keeps the milestones and rules gaps for reference; its draft tickets (B-01 to B-14) are superseded by the issues and are not updated.
 
 ## 2026-11-14
 

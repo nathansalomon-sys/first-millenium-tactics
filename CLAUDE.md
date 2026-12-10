@@ -11,7 +11,7 @@ The owner designs the game, writes the tickets and reviews every pull request. H
 | `docs/GDD.md`                            | The game rules and every balance number. Source of truth.                             |
 | `docs/ARCHITECTURE.md`                   | How the code is organized, and the rules that keep the engine pure and deterministic. |
 | `docs/WORKFLOW.md`                       | Issue → branch → pull request → merge, and the definition of done.                    |
-| `docs/BACKLOG.md`                        | Milestones, draft tickets, and rules gaps that need a design decision.                |
+| `docs/BACKLOG.md`                        | Milestones and rules gaps. GitHub issues are the master ticket list.                  |
 | `docs/TECH_STACK.md`                     | The tools, why they were chosen, and the route to the app stores.                     |
 | `docs/DECISIONS.md`                      | Dated log of decisions, including provisional ones still to confirm.                  |
 | `studio/README.md`                       | How the AI studio works; role charters live in `studio/roles/`.                       |

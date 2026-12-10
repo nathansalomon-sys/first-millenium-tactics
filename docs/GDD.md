@@ -40,13 +40,13 @@ A match runs in five stages, from map choice to a decisive result or the 25-minu
 
 ## Board & terrain
 
-The board is a hex grid. Each hex holds at most one unit, and each unit faces one of the 6 hexsides. Suggested MVP map size: about 20 × 14 hexes.
+The board is a hex grid. Each hex holds at most one unit, and each unit faces one of the 6 hex corners: it points at the corner between two adjacent hexsides. On screen the unit's wedge marker is its facing arrow and points at that corner. Suggested MVP map size: about 20 × 14 hexes.
 
 **Facing arcs.** A unit's facing sets three arcs, and attacks are judged by the arc they come from:
 
-- **Front:** the faced hexside plus the two next to it (3 hexsides).
-- **Flank:** the next two hexsides.
-- **Rear:** the hexside directly behind.
+- **Front:** the two hexsides on either side of the faced corner (2 hexsides).
+- **Flank:** the next hexside on each side (2 hexsides).
+- **Rear:** the two hexsides opposite the front (2 hexsides).
 
 **Elevation.** Hexes have an elevation level of 0 (plain), 1 or 2 (hill). Mountains are their own impassable terrain.
 
@@ -80,7 +80,7 @@ There are three unit types, each with one defining trait. Each type comes in thr
 
 **Size effects**
 
-| Size   | HP  | Cost multiplier | MP modifier | Turning cost per hexside | Shock multiplier |
+| Size   | HP  | Cost multiplier | MP modifier | Turning cost per facing step | Shock multiplier |
 | ------ | --- | --------------- | ----------- | ------------------------ | ---------------- |
 | Small  | 60  | ×0.6            | +1          | 0 MP                     | ×0.7             |
 | Medium | 100 | ×1.0            | 0           | 0.5 MP                   | ×1.0             |
@@ -175,7 +175,7 @@ Cavalry shock is ×0.5 when charging an infantry unit's front arc, into woods, o
 
 Units commit by engaging, break when endurance runs out, and can recover if left alone. Morale is the army's mood across the battle. Endurance is a unit's cohesion in the current fight.
 
-**Engagement.** A unit is engaged when it is adjacent to an enemy and either side has it in its front arc, or when it fought in melee this turn. Engaged units have 1 MP, which is only enough to rotate one hexside or disengage.
+**Engagement.** A unit is engaged when it is adjacent to an enemy and either side has it in its front arc, or when it fought in melee this turn. Engaged units have 1 MP, which is only enough to rotate one facing step (60°) or disengage.
 
 **Disengage.** The unit steps 1 hex away into a hex that is not adjacent to an enemy, and loses 10 morale.
 
@@ -328,7 +328,7 @@ From the original doc:
 Added on 2026-11-14 while setting up the repo:
 
 - **Size names.** The MVP scope says "light, medium, heavy"; the size table and everything after it say Small, Medium, Large. Which names does the game use? The data files use `small`, `medium`, `large` until this is settled.
-- **Hex orientation.** Pointy-top or flat-top hexes? It changes which six directions a unit can face and whether battle lines run straight along rows or columns. The placeholder board uses pointy-top.
+- **Hex orientation.** Pointy-top or flat-top hexes? Units face corners (decided 2026-12-10), so this changes which six directions those corners point and whether battle lines run straight along rows or columns. The placeholder board uses pointy-top.
 - **Phone orientation.** Landscape only, or portrait too? A 20 × 14 board that fits a phone in portrait has very small hexes.
 - **Timers outside online play.** Do the turn, player and match timers apply in pass-and-play and against the AI, or only online?
 - **Woods melee penalty.** "Cavalry shock ×0.5 and melee ×0.7 in woods" is read as applying to cavalry only. Confirm, or should every unit's melee be ×0.7 in woods?
@@ -343,4 +343,6 @@ What differs from the Claude project doc as it stood on 2026-11-14:
 - Open questions: the opponent question was removed (now decided), and five questions were added.
 - Formulas are written as plain text.
 
-Rules, numbers and tables are unchanged.
+Rules, numbers and tables are unchanged, except for the dated changes below.
+
+Changed on 2026-12-10 (Nathan): units face a hex corner instead of a hexside, and the facing arcs are now 2 front, 2 flank and 2 rear hexsides. See `docs/DECISIONS.md`.
