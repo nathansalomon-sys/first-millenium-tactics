@@ -73,4 +73,31 @@ describe('golden scenarios (GDD playtest targets)', () => {
     // Shock 60 + melee about 35 (±15%) = about 95: a top roll can still break it.
     expect(broken).toBeLessThanOrEqual(10);
   });
+
+  it('six volleys at an infantry front: shields hold if it is free, it ends Worn if engaged', () => {
+    const { freshAbove, shakenBelow } = rules.visibility.enduranceBands;
+    for (const seed of SEEDS) {
+      const archers = createUnit('A1', 'A', 'archers', 'medium', at(2, 1), EAST);
+      const inf = createUnit('B1', 'B', 'infantry', 'medium', at(4, 1), WEST);
+      // An enemy below B1, facing it, keeps B1 engaged.
+      const fighter = createUnit('A2', 'A', 'infantry', 'medium', at(4, 2), 5);
+      for (const engaged of [false, true]) {
+        let s = match(lane(), engaged ? [archers, inf, fighter] : [archers, inf], seed);
+        let taken = 0;
+        for (let turn = 0; turn < 6; turn++) {
+          const r = resolveTurn(s, [{ kind: 'volley', unitId: 'A1', target: inf.position }], []);
+          for (const e of r.events)
+            if (e.kind === 'volley' && e.targetId === 'B1') taken += e.amount;
+          s = r.state;
+        }
+        const left = 100 - taken; // endurance lost to the volleys alone
+        if (engaged) {
+          expect(left).toBeGreaterThanOrEqual(shakenBelow);
+          expect(left).toBeLessThanOrEqual(freshAbove);
+        } else {
+          expect(left).toBeGreaterThan(freshAbove);
+        }
+      }
+    }
+  });
 });

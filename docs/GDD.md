@@ -176,7 +176,7 @@ S = Shock_type × M_size × M_arc × M_general × (1 − R_front)
 
 Cavalry shock is ×0.5 when charging an infantry unit's front arc, into woods, or uphill. These penalties stack.
 
-**Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes ×0.6. Into woods ×0.5. Friendly units do not block volleys; woods, mountains and higher hills do.
+**Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes ×0.6. Into woods ×0.5. A unit engaged in melee can't watch for arrows and takes ×1.5 volley damage (decided 2026-12-10). Friendly units do not block volleys; woods, mountains and higher hills do.
 
 **Worked example.** A Medium infantry unit (Melee 20, morale 70) attacks another infantry unit's front on open ground: 20 × 1.0 × 1.0 × 1.1 × 0.6 ≈ 13 endurance and about 1.3 HP per turn. The defender breaks in about 8 turns. The same attack into the flank deals 20 × 1.5 × 1.1 = 33 per turn and breaks it in about 3 turns.
 
@@ -262,7 +262,7 @@ Base stats for Medium units. Apply the size modifiers from Units for Small and L
 
 - A frontal infantry clash should take about 6–10 turns to break one side. A flank attack should break it in about 3.
 - A Medium cavalry charge into a flank (30 × 1.5 = 45 endurance) plus one round of melee should leave the target Shaken but not routed.
-- Archers should be able to wear a unit down to Worn over their 6 volleys, but not break it alone.
+- Against a shield wall that is free to watch for arrows, archers barely dent its front over their 6 volleys (it stays Fresh). Against infantry engaged in melee, 6 front volleys from 2 hexes wear it down to Worn without breaking it alone (decided 2026-12-10).
 - A typical match should reach a decision in about 15–20 turns, inside the 25-minute cap.
 
 ## Visual direction

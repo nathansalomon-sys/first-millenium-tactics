@@ -7,7 +7,8 @@
  * not shot and keeps its ammo. Otherwise it costs 1 ammo and hits whatever
  * unit is in the target hex when it lands (decided 2026-12-10), or misses an
  * empty hex. Friendly units in the hex are hit too (decided 2026-12-10;
- * `rules.volley.hitsFriendlyUnits`).
+ * `rules.volley.hitsFriendlyUnits`). A unit engaged in melee takes ×1.5
+ * volley damage, since it can't watch for arrows (decided 2026-12-10).
  *
  * All volleys are computed from the state after movement and applied
  * together. Spread rolls are drawn in shooter-id order.
@@ -17,6 +18,7 @@ import { applyDamage, rollSpread, volleyDamage } from './damage';
 import type { Hex } from './hex';
 import type { Order, VolleyOrder } from './orders';
 import type { TurnResult } from './resolve';
+import { isEngaged } from './range';
 import { volleyProblem } from './sight';
 import { type MatchState, unitAt } from './unit';
 
@@ -59,7 +61,7 @@ export function volleyPhase(state: MatchState, orders: readonly Order[]): TurnRe
       });
       continue;
     }
-    const { amount, arc } = volleyDamage(state.map, shooter, hit);
+    const { amount, arc } = volleyDamage(state.map, shooter, hit, isEngaged(state, hit));
     const spread = rollSpread(rng);
     rng = spread.rng;
     events.push({

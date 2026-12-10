@@ -97,6 +97,19 @@ describe('volley phase (GDD → Resolution phases → 3)', () => {
     expect(unitById(state, 'A1').ammo).toBe(5);
   });
 
+  it('a target engaged in melee takes ×1.5 volley damage', () => {
+    const free = volleyEvent(
+      resolveTurn(match(lane(), [archers(2), target(6)], 9), [volley(6)], []).events,
+    )!;
+    // A2 below B1, facing it (corner 5 = NE): B1 is engaged, its front still toward the archers.
+    const fighter = createUnit('A2', 'A', 'infantry', 'medium', at(6, 2), 5);
+    const engaged = volleyEvent(
+      resolveTurn(match(lane(), [archers(2), target(6), fighter], 9), [volley(6)], []).events,
+    )!;
+    expect(engaged.arc).toBe('front');
+    expect(engaged.amount / free.amount).toBeCloseTo(1.5, 6);
+  });
+
   it('range falloff and shooting into woods', () => {
     const far = volleyEvent(
       resolveTurn(match(lane(), [archers(2), target(6)], 9), [volley(6)], []).events,

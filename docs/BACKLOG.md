@@ -324,7 +324,7 @@ GDD → Combat model, Draft balance tables.
 - Melee phase: one target per unit; a unit hit from several sides strikes back at one.
 - Elevation and woods modifiers.
 - Combat events and their animation; damage numbers or bands shown to the player.
-- Golden scenarios for the GDD's playtest targets: frontal infantry clash breaks a side in about 6–10 turns; a flank attack in about 3; a Medium cavalry flank charge plus one round of melee leaves the target Shaken but not routed; archers wear a unit down to Worn over 6 volleys but do not break it alone.
+- Golden scenarios for the GDD's playtest targets: frontal infantry clash breaks a side in about 6–10 turns; a flank attack in about 3; a Medium cavalry flank charge plus one round of melee leaves the target Shaken but not routed; archers barely dent a free shield wall's front over 6 volleys, but wear engaged infantry down to Worn without breaking it.
 
 ## M5 — Morale, rout & rally (outline)
 
