@@ -6,6 +6,10 @@ Strategy turn-based game based on ancient battlefield tactics and sandbox war si
 
 Status: project skeleton. The game currently shows an empty 20 × 14 hex board.
 
+**Play the latest version:** https://nathansalomon-sys.github.io/first-millenium-tactics/
+
+Every merge to `main` publishes there automatically (`.github/workflows/deploy.yml`). On iPhone, open the link in Safari, tap Share, then "Add to Home Screen" to get a full-screen FMT icon.
+
 ## Run it
 
 You need [Node.js](https://nodejs.org) 20 or newer.
@@ -16,6 +20,8 @@ npm run dev     # opens the game at the address it prints (usually http://localh
 npm test        # run the tests
 npm run check   # type-check + tests + format check
 ```
+
+To try your local copy on a phone on the same Wi-Fi, run `npm run dev -- --host` and open the "Network" address it prints.
 
 ## Where to look
 
