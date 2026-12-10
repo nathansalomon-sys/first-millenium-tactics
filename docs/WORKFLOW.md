@@ -4,7 +4,7 @@ Work moves through GitHub: an issue describes one piece of work, a branch implem
 
 ## The loop
 
-1. **Issue.** The owner writes a ticket (or asks Claude Code to draft one from `docs/BACKLOG.md`) using the Feature, Bug or Design question template.
+1. **Issue.** GitHub issues are the master ticket list. The owner writes a ticket (or asks Claude Code to draft one) using the Feature, Bug or Design question template.
 2. **Branch.** Start from an up-to-date `main`. Name it after the issue: `feat/12-terrain-rendering`, `fix/31-rally-timing`, `docs/40-gdd-size-names`.
 3. **Build.** For rules work, write the tests first from the ticket's worked examples, then the code.
 4. **Check.** Run `npm run check` and `npm run build`. For anything visible, run `npm run dev` and look at it at desktop and phone size.
