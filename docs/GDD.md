@@ -86,7 +86,7 @@ There are three unit types, each with one defining trait. Each type comes in thr
 | Medium | 100 | ×1.0            | 0           | 0.5 MP                                     | ×1.0             |
 | Large  | 150 | ×1.5            | −1          | 1 MP                                       | ×1.3             |
 
-**Turning.** Turning one facing step (60°) costs 1 MP, except the first step a unit turns each turn, which is free. After a move, the unit faces the direction of its last step unless its order adds a turn. The size-based turning costs in the table above are not used in the MVP; they stay in the data for tuning.
+**Turning.** Turning one facing step (60°) costs 1 MP, except the first step a unit turns each turn, which is free. Engaged units get no free step. After a move, the unit faces the direction of its last step unless its order adds a turn. The size-based turning costs in the table above are not used in the MVP; they stay in the data for tuning.
 
 No unit spans more than one hex in the MVP. The Large cap keeps big armies built as several adjacent units, which preserves flanking.
 
@@ -177,7 +177,7 @@ Cavalry shock is ×0.5 when charging an infantry unit's front arc, into woods, o
 
 Units commit by engaging, break when endurance runs out, and can recover if left alone. Morale is the army's mood across the battle. Endurance is a unit's cohesion in the current fight.
 
-**Engagement.** A unit is engaged when it is adjacent to an enemy and either side has it in its front arc, or when it fought in melee this turn. Engaged units have 1 MP, which is only enough to rotate one facing step (60°) or disengage.
+**Engagement.** A unit is engaged when it is adjacent to an enemy and either side has it in its front arc, or when it fought in melee this turn. Engaged units have 1 MP and no free turning step, so they can rotate one facing step (60°) or disengage.
 
 **Disengage.** The unit steps 1 hex away into a hex that is not adjacent to an enemy, and loses 10 morale.
 
