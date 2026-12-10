@@ -12,16 +12,15 @@ None right now.
 
 These were chosen while setting up the repo so the skeleton could run. They are placeholders, not decisions. Confirm or change each before building on it.
 
-| Topic             | Placeholder in the code                             | Why it needs a decision                                                                                |
-| ----------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Hex orientation   | Pointy-top hexes, odd-r offset maps                 | Sets which six directions a unit can face and whether battle lines run straight along rows or columns. |
-| Size names        | `small`, `medium`, `large` in `src/data/sizes.json` | The GDD's MVP scope says "light, medium, heavy"; its tables say Small, Medium, Large.                  |
-| Data file shapes  | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                                             |
-| Woods melee       | ×0.7 melee in woods applies to cavalry only         | The GDD sentence can be read as cavalry-only or as all units.                                          |
-| Phone orientation | The placeholder board fits any screen               | In portrait, a 20 × 14 board has very small hexes. Landscape-only may be needed.                       |
+| Topic            | Placeholder in the code                             | Why it needs a decision                                                               |
+| ---------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Size names       | `small`, `medium`, `large` in `src/data/sizes.json` | The GDD's MVP scope says "light, medium, heavy"; its tables say Small, Medium, Large. |
+| Data file shapes | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                            |
+| Woods melee      | ×0.7 melee in woods applies to cavalry only         | The GDD sentence can be read as cavalry-only or as all units.                         |
 
 ## 2026-12-10
 
+- **Hex orientation: pointy-top; phones play in landscape only** (Nathan). Rows run straight across the board, and with corner facing, units can face straight up or down the map, so armies deploy on the long top and bottom edges. A 20 × 14 board is too small to read held upright, so in portrait the game asks the player to turn the phone. Maps stay in odd-r offset coordinates.
 - **Facing: units face a hex corner** (Nathan). A unit points at the corner between two adjacent hexsides, giving 6 facings. The facing wedge on the token is the unit's facing arrow. Arcs: front = the 2 hexsides beside the faced corner, flank = the next hexside each way, rear = the 2 opposite hexsides. This replaces the GDD's original "faces one hexside, 3/2/1 arcs". GDD updated in the same pull request. The engine's `Direction` (0–5) currently names hexsides, so the facing type needs redefining as a corner index in issue #5.
 - **Turning** (Nathan, approving issue #5's proposal). Each facing step costs 1 MP, except the first step per unit per turn, which is free. After a move the unit faces its last step's direction unless a turn is added to the order. Engaged units get no free step, so their 1 MP buys exactly one step (Nathan, answering Q4). The GDD's size-based turning cost (Small 0, Medium 0.5, Large 1 MP) is no longer the rule but stays in `src/data/sizes.json` for tuning. GDD updated.
 - **Cavalry flank and rear bonus** (Nathan, approving issue #5's proposal). When cavalry attacks, the arc multipliers are flank ×2.0 and rear ×2.5 (other types keep ×1.5 and ×2.0). Applies to melee and shock, since both use M_arc. GDD updated.

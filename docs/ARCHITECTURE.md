@@ -157,7 +157,7 @@ The current `BoardScene` is a placeholder that draws an empty 20 × 14 grid.
 
 - Engine: axial coordinates `(q, r)`, with facings numbered 0–5. See `src/engine/hex.ts`.
 - Map files and rectangular loops: odd-r offset `(col, row)`.
-- The placeholder uses pointy-top hexes. Orientation is still an open question (see `docs/DECISIONS.md`). The engine math does not depend on it; only the compass names of the six directions and `src/render/layout.ts` do.
+- Hexes are pointy-top (decided 2026-12-10). The engine math does not depend on it; only the compass names of the six directions and `src/render/layout.ts` do.
 
 ## Testing
 

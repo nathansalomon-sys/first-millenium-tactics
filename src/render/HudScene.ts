@@ -21,6 +21,8 @@ export class HudScene extends Phaser.Scene {
   private title!: Phaser.GameObjects.Text;
   private info!: Phaser.GameObjects.Text;
   private mapName = '';
+  private rotateCover!: Phaser.GameObjects.Rectangle;
+  private rotateText!: Phaser.GameObjects.Text;
 
   constructor() {
     super('hud');
@@ -43,6 +45,17 @@ export class HudScene extends Phaser.Scene {
       .setResolution(1);
     this.show(null);
 
+    // Landscape only (decided 2026-12-10): held upright, cover the board and ask to rotate.
+    this.rotateCover = this.add.rectangle(0, 0, 1, 1, UI.background).setOrigin(0, 0);
+    this.rotateText = this.add
+      .text(0, 0, 'Turn your phone sideways to play', {
+        ...style,
+        fontSize: `${px(20)}px`,
+        align: 'center',
+      })
+      .setOrigin(0.5, 0.5)
+      .setResolution(1);
+
     this.layout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.game.events.on(HEX_SELECTED, this.show, this);
@@ -53,8 +66,16 @@ export class HudScene extends Phaser.Scene {
   }
 
   private layout(): void {
-    this.bar.setSize(this.scale.width, HEADER_HEIGHT);
+    const { width, height } = this.scale;
+    this.bar.setSize(width, HEADER_HEIGHT);
     this.info.setX(this.title.x + this.title.width + px(16));
+
+    const portrait = height > width;
+    this.rotateCover.setVisible(portrait).setSize(width, height);
+    this.rotateText
+      .setVisible(portrait)
+      .setPosition(width / 2, height / 2)
+      .setWordWrapWidth(width * 0.8);
   }
 
   private show(selection: Selection | null): void {

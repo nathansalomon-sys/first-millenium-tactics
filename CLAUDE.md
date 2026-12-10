@@ -49,7 +49,7 @@ npm run build       # production build into dist/
 - **Phaser 4 is recent** (first stable release April 2026). Check the official Phaser 4 documentation and examples rather than assuming Phaser 3 behaviour.
 - **Hex math** follows [Red Blob Games' hex grid guide](https://www.redblobgames.com/grids/hexagons/): axial coordinates in the engine, odd-r offset coordinates for map files.
 - **The owner develops on a PC and has no Mac.** He tests on an iPhone through the browser. Keep scripts cross-platform (npm scripts, no shell-specific commands).
-- **Open questions** are listed at the end of `docs/GDD.md` and in `docs/BACKLOG.md`. Some choices in the current code are provisional (see `docs/DECISIONS.md`): hex orientation, size names, and the shape of the data files. Ask before building on them in a way that would be hard to undo.
+- **Open questions** are listed at the end of `docs/GDD.md` and in `docs/BACKLOG.md`. Some choices in the current code are provisional (see `docs/DECISIONS.md`): size names and the shape of the data files. Ask before building on them in a way that would be hard to undo.
 
 ## Where things are
 
