@@ -14,6 +14,7 @@ import riverCrossing from '../data/maps/river-crossing.json';
 import { type Facing, arcOfSide } from '../engine/facing';
 import { DIRECTIONS, type Hex, axialToOffset, neighbor, offsetToAxial } from '../engine/hex';
 import { type GameMap, type MapFile, type PlayerId, cellAt, isOnMap, loadMap } from '../engine/map';
+import type { Order } from '../engine/orders';
 import type { TurnEvent } from '../engine/resolve';
 import { type MatchState, type Unit, createMatch, unitAt } from '../engine/unit';
 import {
@@ -29,10 +30,13 @@ import {
   clearOrder,
   confirm,
   newPlan,
+  friendlyFireRisk,
   plannedFacing,
   selectedRange,
+  selectedTargets,
   selectedUnit,
   tap,
+  toggleAim,
 } from './planning';
 import {
   type Point,
@@ -78,6 +82,10 @@ export const RESTART = 'restart';
 const TICK_MS = 260;
 /** Pause after the last tick before the hand-over screen. */
 const PLAYBACK_END_MS = 700;
+/** How long each combat phase (volleys, shock, melee) stays on screen. */
+const COMBAT_PHASE_MS = 900;
+/** HUD → board: the selected archers start or stop aiming. */
+export const TOGGLE_AIM = 'toggle-aim';
 
 export interface PhaseStatus {
   readonly phase: Phase['kind'];
@@ -97,6 +105,11 @@ export interface PlanStatus {
   readonly units: number;
   readonly selectedHasOrder: boolean;
   readonly confirmed: boolean;
+  /** The selected unit is your archers and can be told to shoot. */
+  readonly canAim: boolean;
+  readonly aiming: boolean;
+  /** The selected archers' volley will land on one of your own units. */
+  readonly friendlyFire: boolean;
 }
 
 export class BoardScene extends Phaser.Scene {
@@ -112,6 +125,7 @@ export class BoardScene extends Phaser.Scene {
   private shown!: MatchState;
   private override = new Map<string, Shown>();
   private contactLayer!: Phaser.GameObjects.Graphics;
+  private combatLayer!: Phaser.GameObjects.Graphics;
 
   private zoom = 1;
   private center: Point = { x: 0, y: 0 };
@@ -138,6 +152,7 @@ export class BoardScene extends Phaser.Scene {
     this.tokens = this.add.graphics();
     this.facingLayer = this.add.graphics();
     this.contactLayer = this.add.graphics();
+    this.combatLayer = this.add.graphics();
 
     this.input.addPointer(1);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
@@ -151,12 +166,14 @@ export class BoardScene extends Phaser.Scene {
     this.game.events.on(CLEAR_ORDER, this.onClearOrder, this);
     this.game.events.on(CONFIRM_ORDERS, this.onConfirm, this);
     this.game.events.on(HANDOVER_DONE, this.onHandOverDone, this);
+    this.game.events.on(TOGGLE_AIM, this.onToggleAim, this);
     this.game.events.on(RESTART, this.startMatch, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(CLEAR_ORDER, this.onClearOrder, this);
       this.game.events.off(CONFIRM_ORDERS, this.onConfirm, this);
       this.game.events.off(HANDOVER_DONE, this.onHandOverDone, this);
+      this.game.events.off(TOGGLE_AIM, this.onToggleAim, this);
       this.game.events.off(RESTART, this.startMatch, this);
     });
 
@@ -187,6 +204,7 @@ export class BoardScene extends Phaser.Scene {
     this.shown = phase.kind === 'playback' ? phase.from : this.match;
     this.override.clear();
     this.contactLayer.clear();
+    this.combatLayer.clear();
     // A fresh plan each time: nothing from the previous player stays drawn.
     this.plan = newPlan(phase.kind === 'planning' ? phase.player : 'A');
     this.redraw();
@@ -216,6 +234,12 @@ export class BoardScene extends Phaser.Scene {
     this.enterPhase();
   }
 
+  private onToggleAim(): void {
+    if (!this.planning) return;
+    this.plan = toggleAim(this.match, this.plan);
+    this.redraw();
+  }
+
   private onHandOverDone(): void {
     this.loop = handOverDone(this.loop);
     this.enterPhase();
@@ -236,9 +260,14 @@ export class BoardScene extends Phaser.Scene {
           this.override.set(e.unitId, { point: this.hexPoint(u.hex), facing: e.facing });
         }
         this.drawUnits();
-        this.time.delayedCall(PLAYBACK_END_MS, () => {
-          this.loop = playbackDone(this.loop);
-          this.enterPhase();
+        this.playCombat(events, at, () => {
+          // Show the units' endurance and HP after the fighting.
+          this.shown = this.match;
+          this.drawUnits();
+          this.time.delayedCall(PLAYBACK_END_MS, () => {
+            this.loop = playbackDone(this.loop);
+            this.enterPhase();
+          });
         });
         return;
       }
@@ -274,6 +303,67 @@ export class BoardScene extends Phaser.Scene {
       });
     };
     playTick(1);
+  }
+
+  /**
+   * Volleys, then shock, then melee, one phase at a time: a line from attacker
+   * to target and the damage dealt floating over the target.
+   */
+  private playCombat(
+    events: readonly TurnEvent[],
+    at: Map<string, { hex: Hex; facing: Facing }>,
+    done: () => void,
+  ): void {
+    const phases = (['volley', 'shock', 'melee'] as const)
+      .map((kind) => events.filter((e) => e.kind === kind))
+      .filter((list) => list.length > 0);
+    const step = (i: number): void => {
+      if (i >= phases.length) {
+        this.combatLayer.clear();
+        done();
+        return;
+      }
+      this.combatLayer.clear();
+      for (const e of phases[i]!) {
+        if (e.kind !== 'volley' && e.kind !== 'shock' && e.kind !== 'melee') continue;
+        const from = this.hexPoint(at.get(e.unitId)!.hex);
+        const targetHex =
+          e.kind === 'volley' ? e.target : e.targetId !== null ? at.get(e.targetId)!.hex : null;
+        if (targetHex === null) continue;
+        const to = this.hexPoint(targetHex);
+        const color = e.kind === 'volley' ? 0xfff3c4 : e.kind === 'shock' ? 0xffb74d : 0xff5252;
+        this.combatLayer.lineStyle(HEX_SIZE * 0.08, color, 0.9);
+        strokePolyline(this.combatLayer, [from, to]);
+        const hit =
+          e.kind === 'volley' && e.targetId === null ? 'miss' : `−${Math.round(e.amount)}`;
+        this.floatText(to, hit, e.kind === 'shock' ? '#ffb74d' : '#ffffff');
+      }
+      this.time.delayedCall(COMBAT_PHASE_MS, () => step(i + 1));
+    };
+    step(0);
+  }
+
+  /** Damage text that rises and fades over a hex. */
+  private floatText(at: Point, text: string, color: string): void {
+    const label = this.add
+      .text(at.x, at.y - HEX_SIZE * 0.3, text, {
+        fontFamily: UI.fontFamily,
+        fontSize: `${Math.round(HEX_SIZE * 0.5)}px`,
+        fontStyle: 'bold',
+        color,
+        stroke: '#1b1b1b',
+        strokeThickness: Math.round(HEX_SIZE * 0.1),
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(3);
+    this.tweens.add({
+      targets: label,
+      y: at.y - HEX_SIZE * 0.9,
+      alpha: { from: 1, to: 0 },
+      duration: COMBAT_PHASE_MS,
+      ease: 'Sine.easeIn',
+      onComplete: () => label.destroy(),
+    });
   }
 
   /** A ring around a unit that made contact this turn. */
@@ -345,8 +435,12 @@ export class BoardScene extends Phaser.Scene {
       const order = this.plan.orders[unit.id];
       if (order === undefined) continue;
       const style = OWNER_STYLE[unit.owner];
+      if (order.kind === 'volley' || (order.kind === 'hold' && order.target !== undefined)) {
+        this.drawTargetLine(unit, order);
+      }
+      if (order.kind === 'volley' && (order.path === undefined || order.path.length < 2)) continue;
       let end = unit.position;
-      if (order.kind === 'move') {
+      if (order.kind !== 'hold' && order.path !== undefined) {
         const points = order.path.map((h) => this.hexPoint(h));
         g.lineStyle(HEX_SIZE * 0.2, 0x1b1b1b, 0.55);
         strokePolyline(g, points);
@@ -388,12 +482,43 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
+  /** A red line from a unit to its volley hex or melee target, with a ring on the target. */
+  private drawTargetLine(unit: Unit, order: Order): void {
+    const g = this.orderLayer;
+    let from = unit.position;
+    let to: Hex | null = null;
+    if (order.kind === 'volley') {
+      if (order.path !== undefined && order.path.length > 1)
+        from = order.path[order.path.length - 1]!;
+      to = order.target;
+    } else if (order.kind === 'hold' && order.target !== undefined) {
+      to = this.match.units.find((u) => u.id === order.target)?.position ?? null;
+    }
+    if (to === null) return;
+    const a = this.hexPoint(from);
+    const b = this.hexPoint(to);
+    const danger = order.kind === 'volley' && friendlyFireRisk(this.match, this.plan, unit.id);
+    const color = danger ? 0xffb74d : 0xe53935;
+    g.lineStyle(HEX_SIZE * 0.09, color, 0.95);
+    strokePolyline(g, [a, b]);
+    g.lineStyle(HEX_SIZE * (danger ? 0.16 : 0.1), color, 1);
+    tracePolygon(g, hexCorners(b, HEX_SIZE * 0.8));
+    g.strokePath();
+  }
+
   /** Selection overlay: reachable hexes for your unit, arcs for an enemy, a ring for ground. */
   private drawSelection(tappedHex: Hex | null): void {
     const g = this.highlight;
     g.clear();
     const unit = selectedUnit(this.match, this.plan);
-    if (unit !== null) {
+    if (unit !== null && this.plan.aiming) {
+      // Hexes the archers can shoot, in red.
+      for (const h of selectedTargets(this.match, this.plan).values()) {
+        g.fillStyle(0xe53935, 0.4);
+        tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.96));
+        g.fillPath();
+      }
+    } else if (unit !== null) {
       const range = selectedRange(this.match, this.plan);
       if (range.size > 0) {
         for (const reach of range.values()) {
@@ -446,6 +571,9 @@ export class BoardScene extends Phaser.Scene {
       units: own.length,
       selectedHasOrder: selected !== null && this.plan.orders[selected.id] !== undefined,
       confirmed: this.plan.confirmed,
+      canAim: selected !== null && toggleAim(this.match, { ...this.plan, aiming: false }).aiming,
+      aiming: this.plan.aiming,
+      friendlyFire: selected !== null && friendlyFireRisk(this.match, this.plan, selected.id),
     };
     this.game.events.emit(PLAN_CHANGED, status);
   }

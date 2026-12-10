@@ -20,6 +20,7 @@ import {
   type PhaseStatus,
   type PlanStatus,
   RESTART,
+  TOGGLE_AIM,
 } from './BoardScene';
 import { px } from './screen';
 import { UI } from './theme';
@@ -45,6 +46,8 @@ export class HudScene extends Phaser.Scene {
   private mapName = '';
   private confirmButton!: Phaser.GameObjects.Text;
   private clearButton!: Phaser.GameObjects.Text;
+  private aimButton!: Phaser.GameObjects.Text;
+  private warning!: Phaser.GameObjects.Text;
   private status: PlanStatus | null = null;
   private phase: PhaseStatus | null = null;
   private turnText!: Phaser.GameObjects.Text;
@@ -84,6 +87,18 @@ export class HudScene extends Phaser.Scene {
     // Order buttons, floating at the bottom right over the board.
     this.confirmButton = this.button('Confirm orders', () => this.game.events.emit(CONFIRM_ORDERS));
     this.clearButton = this.button('Clear order', () => this.game.events.emit(CLEAR_ORDER));
+    this.aimButton = this.button('Shoot', () => this.game.events.emit(TOGGLE_AIM));
+    this.warning = this.add
+      .text(0, 0, 'Careful: one of your units will be in that hex', {
+        ...style,
+        fontSize: `${px(13)}px`,
+        color: '#1b1b1b',
+        backgroundColor: '#ffb74d',
+        padding: { x: px(8), y: px(5) },
+      })
+      .setOrigin(1, 1)
+      .setResolution(1)
+      .setVisible(false);
 
     // Restart, at the bottom left, out of the way. A second tap within 3 s confirms it.
     this.restartButton = this.button('Restart', () => this.onRestart())
@@ -142,6 +157,12 @@ export class HudScene extends Phaser.Scene {
     this.restartButton.setPosition(gap, height - gap);
     this.confirmButton.setPosition(width - gap, height - gap);
     this.clearButton.setPosition(width - gap - this.confirmButton.width - gap, height - gap);
+    const clearWidth = this.clearButton.visible ? this.clearButton.width + gap : 0;
+    this.aimButton.setPosition(
+      width - gap - this.confirmButton.width - gap - clearWidth,
+      height - gap,
+    );
+    this.warning.setPosition(width - gap, height - gap - this.confirmButton.height - gap);
 
     // The hand-over screen covers everything below the top bar.
     this.handoverCover.setSize(width, height - HEADER_HEIGHT).setPosition(0, HEADER_HEIGHT);
@@ -231,6 +252,10 @@ export class HudScene extends Phaser.Scene {
     this.clearButton.setVisible(
       planning && status !== null && status.selectedHasOrder && !status.confirmed,
     );
+    this.aimButton
+      .setVisible(planning && status !== null && (status.canAim || status.aiming))
+      .setText(status?.aiming ? 'Cancel shot' : 'Shoot');
+    this.warning.setVisible(planning && status !== null && status.friendlyFire);
     if (status === null || !planning) return;
     this.confirmButton.setInteractive({ useHandCursor: true });
     this.confirmButton.setBackgroundColor('#ffd54a').setColor('#1b1b1b');
