@@ -2,8 +2,9 @@
  * Turn resolution (GDD → Turn structure → Resolution phases).
  *
  * `resolveTurn(state, ordersA, ordersB)` returns a new state and the ordered
- * list of what happened, without modifying its input. Only the movement phase
- * exists so far; volleys, shock, melee and morale arrive with their milestones.
+ * list of what happened, without modifying its input. Phases so far: movement,
+ * then shock (src/engine/shock.ts). Volleys, melee and morale arrive with their
+ * milestones.
  *
  * Movement runs in ticks of 1 MP. Each tick, every moving unit pays 1 MP
  * toward its next step and enters that hex on the tick its full cost (terrain
@@ -23,6 +24,7 @@ import type { PlayerId } from './map';
 import { type Order, ordersForTurn } from './orders';
 import { type MoveStep, checkMove } from './range';
 import { type RngState, nextFloat } from './rng';
+import { type ShockEvent, shockPhase } from './shock';
 import type { MatchState, Unit } from './unit';
 
 export type TurnEvent =
@@ -50,7 +52,8 @@ export type TurnEvent =
       /** True if the unit had moved its charge distance before contact (GDD → Shock). */
       readonly charged: boolean;
     }
-  | { readonly kind: 'turned'; readonly unitId: string; readonly facing: Facing };
+  | { readonly kind: 'turned'; readonly unitId: string; readonly facing: Facing }
+  | ShockEvent;
 
 export interface TurnResult {
   readonly state: MatchState;
@@ -74,6 +77,16 @@ export function resolveTurn(
   ordersB: readonly Order[],
 ): TurnResult {
   const orders = [...ordersForTurn(state, 'A', ordersA), ...ordersForTurn(state, 'B', ordersB)];
+  const moved = movementPhase(state, orders);
+  const shocked = shockPhase(moved.state, moved.events);
+  return {
+    state: { ...shocked.state, turn: state.turn + 1 },
+    events: [...moved.events, ...shocked.events],
+  };
+}
+
+/** Movement (GDD → Resolution phases → 2): returns the state after everyone has moved. */
+function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult {
   const events: TurnEvent[] = [];
   let rng = state.rng;
 
@@ -242,7 +255,6 @@ export function resolveTurn(
       facing: facing.get(u.id)!,
       lastOrder: given.get(u.id) ?? u.lastOrder,
     })),
-    turn: state.turn + 1,
     rng,
   };
   return { state: next, events };
