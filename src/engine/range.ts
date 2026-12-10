@@ -44,15 +44,17 @@ export function isEngaged(state: MatchState, unit: Unit): boolean {
 /**
  * Why `unit` cannot disengage into `to`, or null if it can. Disengaging is a
  * single step away from the enemy for an engaged unit: into a neighboring
- * passable hex that no enemy stands in or next to. It ignores the hex's MP
- * cost and the unit keeps its facing, backing away from the enemy (assumed
- * 2026-12-10, see docs/DECISIONS.md).
+ * passable hex that no enemy stands in or next to, and that costs no more
+ * than its engaged MP, so woods or an uphill step can pin it. The unit keeps
+ * its facing, backing away from the enemy (decided 2026-12-10).
  */
 export function disengageProblem(state: MatchState, unit: Unit, to: Hex): string | null {
   if (!isEngaged(state, unit)) return 'Only an engaged unit can disengage';
   if (directionTo(unit.position, to) === null) return 'Disengaging is a step to a neighboring hex';
-  if (stepCost(state.map, unit.position, to, unit.type) === null)
-    return 'That hex is impassable or off the map';
+  const cost = stepCost(state.map, unit.position, to, unit.type);
+  if (cost === null) return 'That hex is impassable or off the map';
+  const mp = rules.engagement.engagedMp;
+  if (cost > mp) return `That hex costs ${cost} MP; an engaged unit has ${mp}`;
   const occupant = unitAt(state, to);
   if (occupant !== undefined && occupant.owner !== unit.owner) return "That is an enemy's hex";
   if (adjacentEnemies(state, unit, to).length > 0) return 'That hex is still next to an enemy';

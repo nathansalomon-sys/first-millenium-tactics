@@ -59,11 +59,14 @@ describe('Disengage order (GDD → Disengage)', () => {
     expect(events.some((e) => e.kind === 'contact')).toBe(false);
   });
 
-  it('may back into woods even though woods cost more than its 1 MP', () => {
-    const s = fighting('...w.......');
-    expect(orderProblem(s, 'A', { kind: 'disengage', unitId: 'A1', to: at(3, 1) })).toBeNull();
-    const { state } = resolveTurn(s, [{ kind: 'disengage', unitId: 'A1', to: at(3, 1) }], []);
-    expect(unitById(state, 'A1').position).toEqual(at(3, 1));
+  it('cannot back into woods or uphill: those cost more than its 1 MP', () => {
+    expect(
+      orderProblem(fighting('...w.......'), 'A', { kind: 'disengage', unitId: 'A1', to: at(3, 1) }),
+    ).toMatch(/costs 2 MP/);
+    const hill = match(lane('...........', '00010000000'), [a1(), b1()]);
+    expect(orderProblem(hill, 'A', { kind: 'disengage', unitId: 'A1', to: at(3, 1) })).toMatch(
+      /costs 2 MP/,
+    );
   });
 
   it('blocked by a friend who stays put: no step, no morale lost, and the fight goes on', () => {
