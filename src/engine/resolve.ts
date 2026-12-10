@@ -21,7 +21,6 @@ import { rules, units as unitData } from '../data';
 import type { Facing } from './facing';
 import { type Hex, hexKey, neighbors } from './hex';
 import type { PlayerId } from './map';
-import { stepCost } from './movement';
 import { type Order, ordersForTurn } from './orders';
 import { type MoveStep, checkMove } from './range';
 import { type RngState, nextFloat } from './rng';
@@ -119,12 +118,11 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
   for (const order of orders) {
     if (order.kind === 'disengage') {
       const unit = byId.get(order.unitId)!;
-      // One step (at most its engaged MP), keeping its facing.
-      const cost = stepCost(state.map, unit.position, order.to, unit.type) ?? 1;
+      // One step, paid on the first tick whatever the terrain, keeping its facing.
       movers.push({
         id: unit.id,
         owner: unit.owner,
-        steps: [{ hex: order.to, cost, facing: unit.facing }],
+        steps: [{ hex: order.to, cost: 1, facing: unit.facing }],
         next: 0,
         paid: 0,
         moved: 0,
