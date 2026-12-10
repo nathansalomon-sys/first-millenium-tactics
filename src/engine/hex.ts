@@ -5,7 +5,7 @@
  *
  * Everything here is pure and orientation-agnostic except the compass names in
  * DIRECTION_NAMES, which assume pointy-top hexes with r growing downward
- * (provisional — see "Hex orientation" in docs/DECISIONS.md).
+ * (decided 2026-12-10, see docs/DECISIONS.md).
  */
 
 export interface Hex {

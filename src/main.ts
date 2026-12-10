@@ -1,15 +1,26 @@
 import Phaser from 'phaser';
 import { BoardScene } from './render/BoardScene';
+import { HudScene } from './render/HudScene';
+import { DPR } from './render/screen';
 
-new Phaser.Game({
+const parent = document.getElementById('game')!;
+
+// The canvas is drawn at device resolution and scaled down to CSS size by
+// `zoom`, so the board stays sharp on phones (see src/render/screen.ts).
+const game = new Phaser.Game({
   type: Phaser.AUTO,
-  parent: 'game',
+  parent,
   backgroundColor: '#1f2421',
   scale: {
-    mode: Phaser.Scale.RESIZE,
-    autoCenter: Phaser.Scale.NO_CENTER,
-    width: '100%',
-    height: '100%',
+    mode: Phaser.Scale.NONE,
+    width: parent.clientWidth * DPR,
+    height: parent.clientHeight * DPR,
+    zoom: 1 / DPR,
   },
-  scene: [BoardScene],
+  scene: [BoardScene, HudScene],
 });
+
+// Follow window resizes and phone rotation.
+new ResizeObserver(() => {
+  game.scale.resize(parent.clientWidth * DPR, parent.clientHeight * DPR);
+}).observe(parent);

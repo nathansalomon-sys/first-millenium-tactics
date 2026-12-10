@@ -42,6 +42,8 @@ A match runs in five stages, from map choice to a decisive result or the 25-minu
 
 The board is a hex grid. Each hex holds at most one unit, and each unit faces one of the 6 hex corners: it points at the corner between two adjacent hexsides. On screen the unit's wedge marker is its facing arrow and points at that corner. Suggested MVP map size: about 20 × 14 hexes.
 
+The hexes are pointy-top, so rows run straight across the board and a unit can face straight up or down the map at an enemy line. On phones the game is played in landscape only (decided 2026-12-10).
+
 **Facing arcs.** A unit's facing sets three arcs, and attacks are judged by the arc they come from:
 
 - **Front:** the two hexsides on either side of the faced corner (2 hexsides).
@@ -330,8 +332,6 @@ From the original doc:
 Added on 2026-11-14 while setting up the repo:
 
 - **Size names.** The MVP scope says "light, medium, heavy"; the size table and everything after it say Small, Medium, Large. Which names does the game use? The data files use `small`, `medium`, `large` until this is settled.
-- **Hex orientation.** Pointy-top or flat-top hexes? Units face corners (decided 2026-12-10), so this changes which six directions those corners point and whether battle lines run straight along rows or columns. The placeholder board uses pointy-top.
-- **Phone orientation.** Landscape only, or portrait too? A 20 × 14 board that fits a phone in portrait has very small hexes.
 - **Timers outside online play.** Do the turn, player and match timers apply in pass-and-play and against the AI, or only online?
 - **Woods melee penalty.** "Cavalry shock ×0.5 and melee ×0.7 in woods" is read as applying to cavalry only. Confirm, or should every unit's melee be ×0.7 in woods?
 
