@@ -6,16 +6,16 @@ The owner designs the game, writes the tickets and reviews every pull request. H
 
 ## Read before you work
 
-| File                                     | What it is                                                                            |
-| ---------------------------------------- | ------------------------------------------------------------------------------------- |
-| `docs/GDD.md`                            | The game rules and every balance number. Source of truth.                             |
-| `docs/ARCHITECTURE.md`                   | How the code is organized, and the rules that keep the engine pure and deterministic. |
-| `docs/WORKFLOW.md`                       | Issue → branch → pull request → merge, and the definition of done.                    |
-| `docs/BACKLOG.md`                        | Milestones and rules gaps. GitHub issues are the master ticket list.                  |
-| `docs/TECH_STACK.md`                     | The tools, why they were chosen, and the route to the app stores.                     |
-| `docs/DECISIONS.md`                      | Dated log of decisions, including provisional ones still to confirm.                  |
-| `studio/README.md`                       | How the AI studio works; role charters live in `studio/roles/`.                       |
-| `docs/research/competitive-landscape.md` | Takeaways from competitor research. Background, not requirements.                     |
+| File                                     | What it is                                                                             |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- |
+| `docs/GDD.md`                            | The game rules and every balance number. Source of truth.                              |
+| `docs/ARCHITECTURE.md`                   | How the code is organized, and the rules that keep the engine pure and deterministic.  |
+| `docs/WORKFLOW.md`                       | Issue → branch → pull request → merge, and the definition of done.                     |
+| `docs/BACKLOG.md`                        | Development priority order (milestones) and rules gaps. Tickets live in GitHub issues. |
+| `docs/TECH_STACK.md`                     | The tools, why they were chosen, and the route to the app stores.                      |
+| `docs/DECISIONS.md`                      | Dated log of decisions, including provisional ones still to confirm.                   |
+| `studio/README.md`                       | How the AI studio works; role charters live in `studio/roles/`.                        |
+| `docs/research/competitive-landscape.md` | Takeaways from competitor research. Background, not requirements.                      |
 
 Read the GDD section a ticket points to before writing any rules code. Do not rely on memory of it.
 
