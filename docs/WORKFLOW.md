@@ -58,6 +58,8 @@ If a ticket or the GDD is ambiguous, or two rules conflict, do not pick an answe
 
 Suggested labels: `feature`, `bug`, `design`, `engine`, `client`, `data`, and one per milestone (`M1-board`, `M2-units`, …). The issue templates apply `feature`, `bug` and `design`; create the labels once in the repository's Issues → Labels page.
 
+Every open issue also carries one `role:` label naming who acts next: `role:designer`, `role:producer`, `role:engine`, `role:ui` or `role:qa`. See `studio/README.md`.
+
 ## Playtest builds
 
 Once the first backlog ticket is done, every merge to `main` publishes the game to a public link. Open it on a phone and use "Add to Home Screen" for a full-screen test.
