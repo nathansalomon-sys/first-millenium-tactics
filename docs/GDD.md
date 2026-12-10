@@ -55,7 +55,7 @@ The hexes are pointy-top, so rows run straight across the board and a unit can f
 | Terrain                 | Move cost (MP)                         | Line of sight                                                                         | Combat effect                                                                     |
 | ----------------------- | -------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Open                    | 1                                      | Clear                                                                                 | None                                                                              |
-| Woods                   | 2 (cavalry 3)                          | Blocks sight past the first woods hex; units inside are seen only from adjacent hexes | Volleys into woods ×0.5; cavalry shock ×0.5 and melee ×0.7 in woods               |
+| Woods                   | 2 (cavalry 3)                          | Blocks sight past the first woods hex; units inside are seen only from adjacent hexes | Volleys into woods ×0.5; cavalry shock ×0.5 and melee ×0.7 in woods (cavalry only; applies when the cavalry or its target stands in woods)               |
 | Hill (higher elevation) | +1 when moving uphill; normal downhill | Units on higher ground see +2 hexes and over lower obstacles                          | Attacking downhill ×1.2; attacking uphill ×0.8; archers on higher ground +1 range |
 | River                   | Impassable                             | Clear (archers can shoot across)                                                      | None                                                                              |
 | Mountain                | Impassable                             | Blocks                                                                                | None                                                                              |
@@ -121,7 +121,7 @@ Both players give orders at the same time, then the engine resolves everything i
 **Orders (one per unit)**
 
 - **Move:** a path, plus an optional turn at the end (see Turning). Without one, the unit faces the way it last stepped. Moving into an enemy-adjacent hex ends movement. If the unit moved far enough, this counts as a charge (see Shock).
-- **Hold:** stay in place; rotating is allowed.
+- **Hold:** stay in place; rotating is allowed. Optionally pick a melee target: an enemy to fight if it is next to the unit and in its front arc.
 - **Volley (archers only):** shoot a target hex in range. Allowed after moving at most 1 hex.
 - **Disengage (engaged units only):** step 1 hex away from the enemy, at a morale cost.
 
@@ -137,7 +137,7 @@ Units without a new order when the turn timer expires repeat their last order. E
    - When enemies become adjacent during movement, both stop at once, whichever of them moved. Either one counts as charging if it moved far enough this turn (see Shock).
 3. **Volleys.** All archers fire at once.
 4. **Shock.** Units that charged into contact this turn apply their shock damage.
-5. **Melee.** Every engaged unit attacks one enemy, either the one it charged or the one in its front arc. A unit hit from several sides still strikes back at only one of them, which is what makes flanking pay.
+5. **Melee.** Every engaged unit attacks one enemy: the one it charged; otherwise the target picked in its Hold order, if that enemy is in its front arc; otherwise the enemy in its front arc with the lowest endurance (a seeded roll breaks ties). A unit with no enemy in its front arc strikes no one. A unit hit from several sides still strikes back at only one of them, which is what makes flanking pay.
 6. **Morale & status.** Routs trigger, morale events apply, rallies are checked and endurance regenerates.
 7. **Visibility.** Fog of war updates for both players.
 

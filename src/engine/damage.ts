@@ -10,8 +10,7 @@
  * check the formula exactly; `rollSpread` draws the ±15% from the match seed.
  *
  * Not yet: M_general is 1 until generals arrive (GDD → Army building &
- * generals). The woods melee penalty waits on Nathan's answer (cavalry only,
- * or every unit) and arrives with the melee phase.
+ * generals).
  */
 import { type Arc, arcMultiplier, moraleMultiplier, rules, sizes, terrain, units } from '../data';
 import { arcOf } from './facing';
@@ -68,11 +67,19 @@ export function attackMultiplier(
   return { multiplier, arc };
 }
 
-/** Melee damage, before the spread. Archers take extra melee damage (GDD → Units). */
+/**
+ * Melee damage, before the spread. Archers take extra melee damage (GDD →
+ * Units). Cavalry fighting in woods, its own hex or its target's, hits at
+ * ×0.7 (cavalry only, decided 2026-12-10).
+ */
 export function meleeDamage(map: GameMap, attacker: Unit, defender: Unit): Damage {
   const { multiplier, arc } = attackMultiplier(map, attacker, defender);
   const taken = units[defender.type].meleeDamageTaken;
-  return { amount: units[attacker.type].melee * multiplier * taken, arc };
+  const inWoods =
+    cellAt(map, attacker.position)?.terrain === 'woods' ||
+    cellAt(map, defender.position)?.terrain === 'woods';
+  const woods = attacker.type === 'cavalry' && inWoods ? terrain.woods.cavalryMeleeMultiplier : 1;
+  return { amount: units[attacker.type].melee * multiplier * taken * woods, arc };
 }
 
 /** Volley damage, before the spread: range falloff and shooting into woods on top. */

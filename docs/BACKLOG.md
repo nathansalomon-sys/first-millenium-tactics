@@ -36,8 +36,6 @@ Spotted while reading the GDD for these tickets. Each needs a design decision be
 | **Size names**: Small / Medium / Large, or Light / Medium / Heavy?                                               | B-07      |
 | **Rotating on Hold**: does it use the same turning cost, and is there a limit?                                   | B-11      |
 | **Volley at a hex the target left**: movement resolves before volleys. Does the volley miss, or follow the unit? | M4        |
-| **Melee target**: when several enemies are in a unit's front arc, which one does it attack?                      | M4        |
-| **Woods melee penalty**: cavalry only, or every unit?                                                            | M4        |
 | **Rout direction** when no enemy is visible, and when the path to its own edge is blocked.                       | M5        |
 | **Timers** in pass-and-play and against the AI: on or off?                                                       | M8        |
 
