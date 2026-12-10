@@ -31,7 +31,9 @@ import {
   confirm,
   newPlan,
   friendlyFireRisk,
+  orderPath,
   plannedFacing,
+  selectedDisengage,
   selectedRange,
   selectedTargets,
   selectedUnit,
@@ -110,6 +112,8 @@ export interface PlanStatus {
   readonly aiming: boolean;
   /** The selected archers' volley will land on one of your own units. */
   readonly friendlyFire: boolean;
+  /** The selected unit is yours, engaged, and has somewhere to disengage to. */
+  readonly canDisengage: boolean;
 }
 
 export class BoardScene extends Phaser.Scene {
@@ -440,13 +444,14 @@ export class BoardScene extends Phaser.Scene {
       }
       if (order.kind === 'volley' && (order.path === undefined || order.path.length < 2)) continue;
       let end = unit.position;
-      if (order.kind !== 'hold' && order.path !== undefined) {
-        const points = order.path.map((h) => this.hexPoint(h));
+      const path = orderPath(this.match, order);
+      if (path !== undefined) {
+        const points = path.map((h) => this.hexPoint(h));
         g.lineStyle(HEX_SIZE * 0.2, 0x1b1b1b, 0.55);
         strokePolyline(g, points);
         g.lineStyle(HEX_SIZE * 0.12, style.edge, 1);
         strokePolyline(g, points);
-        end = order.path[order.path.length - 1]!;
+        end = path[path.length - 1]!;
         g.fillStyle(style.fill, 0.9);
         g.lineStyle(HEX_SIZE * 0.05, style.edge, 1);
         g.fillCircle(this.hexPoint(end).x, this.hexPoint(end).y, HEX_SIZE * 0.22);
@@ -534,6 +539,15 @@ export class BoardScene extends Phaser.Scene {
           tracePolygon(g, hexCorners(this.hexPoint(n), HEX_SIZE));
           g.fillPath();
         }
+        // An engaged unit of yours: the hexes it can disengage into, ringed in white.
+        for (const h of selectedDisengage(this.match, this.plan).values()) {
+          g.fillStyle(0xffffff, 0.3);
+          tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.96));
+          g.fillPath();
+          g.lineStyle(HEX_SIZE * 0.08, 0xffffff, 0.95);
+          tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.8));
+          g.strokePath();
+        }
       }
     } else if (tappedHex !== null) {
       g.lineStyle(HEX_SIZE * 0.12, BOARD.highlight, 1);
@@ -574,6 +588,7 @@ export class BoardScene extends Phaser.Scene {
       canAim: selected !== null && toggleAim(this.match, { ...this.plan, aiming: false }).aiming,
       aiming: this.plan.aiming,
       friendlyFire: selected !== null && friendlyFireRisk(this.match, this.plan, selected.id),
+      canDisengage: selectedDisengage(this.match, this.plan).size > 0,
     };
     this.game.events.emit(PLAN_CHANGED, status);
   }

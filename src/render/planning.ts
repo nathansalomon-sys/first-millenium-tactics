@@ -11,6 +11,8 @@
  * - the selected unit again: rotate it in place (Hold), cycling facings;
  * - an enemy next to your selected unit and in its front arc: make it the
  *   unit's melee target (tap again to clear);
+ * - while your selected unit is engaged: a hex it can disengage into sets a
+ *   Disengage order (tap it again to clear);
  * - while aiming selected archers (the Shoot button): a hex they can shoot
  *   sets a Volley, keeping a 1-hex move already planned as its step;
  * - anything else: deselect.
@@ -21,7 +23,7 @@ import { type Hex, hexDistance, hexEquals, hexKey, hexesInRange } from '../engin
 import { isOnMap } from '../engine/map';
 import type { PlayerId } from '../engine/map';
 import { type Order, orderProblem } from '../engine/orders';
-import { type Reach, checkMove, movementRange } from '../engine/range';
+import { type Reach, checkMove, disengageHexes, movementRange } from '../engine/range';
 import { volleyProblem, volleyRange } from '../engine/sight';
 import { type MatchState, type Unit, unitAt } from '../engine/unit';
 
@@ -50,6 +52,29 @@ export function selectedRange(state: MatchState, plan: Plan): Map<string, Reach>
   return movementRange(state, unit);
 }
 
+/** Hexes the selected unit could disengage into, by hex key (empty unless it is yours and engaged). */
+export function selectedDisengage(state: MatchState, plan: Plan): Map<string, Hex> {
+  const unit = selectedUnit(state, plan);
+  const result = new Map<string, Hex>();
+  if (unit === null || unit.owner !== plan.player || plan.confirmed) return result;
+  for (const h of disengageHexes(state, unit)) result.set(hexKey(h), h);
+  return result;
+}
+
+/** The hexes an order walks through, from the unit's hex; undefined for orders that stay put. */
+export function orderPath(state: MatchState, order: Order): readonly Hex[] | undefined {
+  switch (order.kind) {
+    case 'hold':
+      return undefined;
+    case 'disengage': {
+      const unit = state.units.find((u) => u.id === order.unitId);
+      return unit === undefined ? undefined : [unit.position, order.to];
+    }
+    default:
+      return order.path;
+  }
+}
+
 export function tap(state: MatchState, plan: Plan, h: Hex | null): Plan {
   if (h === null) return { ...plan, selected: null, aiming: false };
   const tapped = unitAt(state, h);
@@ -72,14 +97,21 @@ export function tap(state: MatchState, plan: Plan, h: Hex | null): Plan {
       return rotateInPlace(state, plan, selected);
     const reach = movementRange(state, selected).get(hexKey(h));
     if (reach !== undefined) return moveTo(state, plan, selected, reach);
+    if (selectedDisengage(state, plan).has(hexKey(h))) {
+      const current = plan.orders[selected.id];
+      if (current?.kind === 'disengage' && hexEquals(current.to, h))
+        return clearOrder(plan, selected.id);
+      return setOrder(plan, { kind: 'disengage', unitId: selected.id, to: h });
+    }
   }
   return { ...plan, selected: tapped?.id ?? null };
 }
 
 /** Where the selected unit will stand when it shoots: after a planned 1-hex move, or where it is. */
-function shootingPath(plan: Plan, unit: Unit): readonly Hex[] | null {
+function shootingPath(state: MatchState, plan: Plan, unit: Unit): readonly Hex[] | null {
   const order = plan.orders[unit.id];
-  const path = order !== undefined && order.kind !== 'hold' ? order.path : undefined;
+  if (order?.kind === 'disengage') return null;
+  const path = order === undefined ? undefined : orderPath(state, order);
   if (path === undefined || path.length < 2) return [unit.position];
   return path.length - 1 <= rules.volley.maxHexesMovedBeforeVolley ? path : null;
 }
@@ -93,7 +125,7 @@ export function toggleAim(state: MatchState, plan: Plan): Plan {
     !plan.confirmed &&
     units[unit.type].volley !== null &&
     unit.ammo >= rules.volley.ammoPerVolley &&
-    shootingPath(plan, unit) !== null;
+    shootingPath(state, plan, unit) !== null;
   return { ...plan, aiming: can && !plan.aiming };
 }
 
@@ -102,7 +134,7 @@ export function selectedTargets(state: MatchState, plan: Plan): Map<string, Hex>
   const unit = selectedUnit(state, plan);
   const result = new Map<string, Hex>();
   if (!plan.aiming || unit === null) return result;
-  const path = shootingPath(plan, unit);
+  const path = shootingPath(state, plan, unit);
   if (path === null) return result;
   const from = path[path.length - 1]!;
   const [, max] = volleyRange(state.map, unit, from, from);
@@ -115,7 +147,7 @@ export function selectedTargets(state: MatchState, plan: Plan): Map<string, Hex>
 
 function volleyAt(state: MatchState, plan: Plan, unit: Unit, h: Hex): Order | null {
   if (!selectedTargets(state, plan).has(hexKey(h))) return null;
-  const path = shootingPath(plan, unit)!;
+  const path = shootingPath(state, plan, unit)!;
   return {
     kind: 'volley',
     unitId: unit.id,
@@ -149,7 +181,7 @@ export function friendlyFireRisk(state: MatchState, plan: Plan, shooterId: strin
   return state.units.some((u) => {
     if (u.id === shooterId || u.owner !== plan.player || u.status !== 'steady') return false;
     const own = plan.orders[u.id];
-    const path = own !== undefined && own.kind !== 'hold' ? own.path : undefined;
+    const path = own === undefined ? undefined : orderPath(state, own);
     const end = path !== undefined && path.length > 1 ? path[path.length - 1]! : u.position;
     return hexEquals(end, order.target);
   });
@@ -211,6 +243,7 @@ export function plannedFacing(state: MatchState, plan: Plan, unit: Unit): Facing
   const order = plan.orders[unit.id];
   if (order === undefined) return unit.facing;
   if (order.kind === 'hold') return order.facing ?? unit.facing;
+  if (order.kind === 'disengage') return unit.facing; // It backs away, keeping its facing.
   if (order.kind === 'volley' && (order.path === undefined || order.path.length < 2))
     return unit.facing;
   const check = checkMove(

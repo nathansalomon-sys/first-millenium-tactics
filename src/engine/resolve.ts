@@ -17,7 +17,7 @@
  * - when two enemies become adjacent, both stop; each counts as charging if it
  *   had already moved its charge distance.
  */
-import { units as unitData } from '../data';
+import { rules, units as unitData } from '../data';
 import type { Facing } from './facing';
 import { type Hex, hexKey, neighbors } from './hex';
 import type { PlayerId } from './map';
@@ -55,6 +55,12 @@ export type TurnEvent =
       readonly charged: boolean;
     }
   | { readonly kind: 'turned'; readonly unitId: string; readonly facing: Facing }
+  | {
+      /** The unit stepped away from the enemy and lost morale (GDD → Disengage). */
+      readonly kind: 'disengaged';
+      readonly unitId: string;
+      readonly moraleChange: number;
+    }
   | VolleyEvent
   | ShockEvent
   | MeleeEvent;
@@ -73,6 +79,8 @@ interface Mover {
   moved: number;
   stopped: boolean;
   finalFacing: Facing | null;
+  /** Disengaging: never counts as a charge, and costs morale if the step succeeds. */
+  disengaging: boolean;
 }
 
 export function resolveTurn(
@@ -108,6 +116,22 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
 
   const movers: Mover[] = [];
   for (const order of orders) {
+    if (order.kind === 'disengage') {
+      const unit = byId.get(order.unitId)!;
+      // One step, paid on the first tick whatever the terrain, keeping its facing.
+      movers.push({
+        id: unit.id,
+        owner: unit.owner,
+        steps: [{ hex: order.to, cost: 1, facing: unit.facing }],
+        next: 0,
+        paid: 0,
+        moved: 0,
+        stopped: false,
+        finalFacing: null,
+        disengaging: true,
+      });
+      continue;
+    }
     // Moves, and the optional 1-hex step before a volley.
     if (order.kind === 'hold' || order.path === undefined || order.path.length < 2) continue;
     const unit = byId.get(order.unitId)!;
@@ -123,6 +147,7 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
       moved: 0,
       stopped: false,
       finalFacing: facingOrder ?? null,
+      disengaging: false,
     });
   }
   movers.sort((a, b) => compareIds(a.id, b.id));
@@ -230,7 +255,7 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
         tick,
         unitId: id,
         enemyIds: [...touched.get(id)!].sort(compareIds),
-        charged: m !== undefined && charge !== null && m.moved >= charge,
+        charged: m !== undefined && !m.disengaging && charge !== null && m.moved >= charge,
       });
     }
   }
@@ -254,6 +279,16 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
     }
   }
 
+  // Disengaging costs morale, once the step has been taken.
+  const moraleLoss = new Map<string, number>();
+  for (const m of movers) {
+    if (!m.disengaging || m.moved === 0) continue;
+    const unit = byId.get(m.id)!;
+    const change = clampMorale(unit.morale + rules.morale.events.disengaging) - unit.morale;
+    moraleLoss.set(m.id, change);
+    events.push({ kind: 'disengaged', unitId: m.id, moraleChange: change });
+  }
+
   const given = new Map(orders.map((o) => [o.unitId, o]));
   const next: MatchState = {
     ...state,
@@ -261,11 +296,16 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
       ...u,
       position: pos.get(u.id)!,
       facing: facing.get(u.id)!,
+      morale: u.morale + (moraleLoss.get(u.id) ?? 0),
       lastOrder: given.get(u.id) ?? u.lastOrder,
     })),
     rng,
   };
   return { state: next, events };
+}
+
+function clampMorale(m: number): number {
+  return Math.min(rules.morale.max, Math.max(rules.morale.min, m));
 }
 
 function active(m: Mover): boolean {
