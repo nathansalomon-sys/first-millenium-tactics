@@ -99,3 +99,46 @@ export function offsetToAxial(o: Offset): Hex {
 export function axialToOffset(h: Hex): Offset {
   return { col: h.q + (h.r - (h.r & 1)) / 2, row: h.r };
 }
+
+/** Every hex within `radius` steps of `center`, the center included. */
+export function hexesInRange(center: Hex, radius: number): Hex[] {
+  const result: Hex[] = [];
+  for (let dq = -radius; dq <= radius; dq++) {
+    const low = Math.max(-radius, -dq - radius);
+    const high = Math.min(radius, -dq + radius);
+    for (let dr = low; dr <= high; dr++) result.push({ q: center.q + dq, r: center.r + dr });
+  }
+  return result;
+}
+
+/**
+ * The hexes a straight line from `a` to `b` passes through, both ends included.
+ * Points exactly on a hex edge are nudged the same way every time, so the line
+ * is always the same (Red Blob Games' "line drawing").
+ */
+export function hexLine(a: Hex, b: Hex): Hex[] {
+  const n = hexDistance(a, b);
+  if (n === 0) return [{ q: a.q, r: a.r }];
+  const nudge = 1e-6;
+  const result: Hex[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    result.push(hexRound(a.q + nudge + (b.q - a.q) * t, a.r + nudge + (b.r - a.r) * t));
+  }
+  return result;
+}
+
+/** Rounds fractional axial coordinates to the hex that contains them. */
+export function hexRound(q: number, r: number): Hex {
+  const s = -q - r;
+  let rq = Math.round(q);
+  let rr = Math.round(r);
+  const rs = Math.round(s);
+  const dq = Math.abs(rq - q);
+  const dr = Math.abs(rr - r);
+  const ds = Math.abs(rs - s);
+  if (dq > dr && dq > ds) rq = -rr - rs;
+  else if (dr > ds) rr = -rq - rs;
+  // Normalise -0 to 0 so results compare and print cleanly.
+  return { q: rq + 0, r: rr + 0 };
+}

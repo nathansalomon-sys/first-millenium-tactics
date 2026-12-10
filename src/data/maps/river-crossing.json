@@ -1,0 +1,169 @@
+{
+  "id": "river-crossing",
+  "name": "River Crossing",
+  "width": 20,
+  "height": 14,
+  "budget": 1000,
+  "terrain": [
+    "....................",
+    "....................",
+    "....................",
+    "..^^......ww........",
+    "..........w.........",
+    "..................~~",
+    "..........~~~..~~~~.",
+    ".......~~~..~~~.....",
+    "....................",
+    "..............ww....",
+    "..............www...",
+    "...............w....",
+    "....................",
+    "...................."
+  ],
+  "elevation": [
+    "00000000000000000000",
+    "00000000000000000000",
+    "00000000000000000000",
+    "00000000000000000000",
+    "00000000000000000000",
+    "00011100000000000000",
+    "00012210000000000000",
+    "00012100000000000000",
+    "00001100000000000000",
+    "00000000000000000000",
+    "00000000000000000000",
+    "00000000000000000000",
+    "00000000000000000000",
+    "00000000000000000000"
+  ],
+  "zones": [
+    "BBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBB",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "....................",
+    "AAAAAAAAAAAAAAAAAAAA",
+    "AAAAAAAAAAAAAAAAAAAA",
+    "AAAAAAAAAAAAAAAAAAAA"
+  ],
+  "defaultArmy": {
+    "A": [
+      {
+        "type": "infantry",
+        "size": "medium",
+        "col": 8,
+        "row": 11
+      },
+      {
+        "type": "infantry",
+        "size": "medium",
+        "col": 9,
+        "row": 11
+      },
+      {
+        "type": "infantry",
+        "size": "medium",
+        "col": 10,
+        "row": 11
+      },
+      {
+        "type": "infantry",
+        "size": "medium",
+        "col": 11,
+        "row": 11
+      },
+      {
+        "type": "infantry",
+        "size": "small",
+        "col": 12,
+        "row": 12
+      },
+      {
+        "type": "archers",
+        "size": "medium",
+        "col": 9,
+        "row": 12
+      },
+      {
+        "type": "archers",
+        "size": "medium",
+        "col": 10,
+        "row": 12
+      },
+      {
+        "type": "cavalry",
+        "size": "medium",
+        "col": 5,
+        "row": 11
+      },
+      {
+        "type": "cavalry",
+        "size": "medium",
+        "col": 14,
+        "row": 11
+      }
+    ],
+    "B": [
+      {
+        "type": "infantry",
+        "size": "medium",
+        "col": 8,
+        "row": 2
+      },
+      {
+        "type": "infantry",
+        "size": "medium",
+        "col": 9,
+        "row": 2
+      },
+      {
+        "type": "infantry",
+        "size": "medium",
+        "col": 10,
+        "row": 2
+      },
+      {
+        "type": "infantry",
+        "size": "medium",
+        "col": 11,
+        "row": 2
+      },
+      {
+        "type": "infantry",
+        "size": "small",
+        "col": 12,
+        "row": 1
+      },
+      {
+        "type": "archers",
+        "size": "medium",
+        "col": 9,
+        "row": 1
+      },
+      {
+        "type": "archers",
+        "size": "medium",
+        "col": 10,
+        "row": 1
+      },
+      {
+        "type": "cavalry",
+        "size": "medium",
+        "col": 5,
+        "row": 2
+      },
+      {
+        "type": "cavalry",
+        "size": "medium",
+        "col": 14,
+        "row": 2
+      }
+    ]
+  }
+}

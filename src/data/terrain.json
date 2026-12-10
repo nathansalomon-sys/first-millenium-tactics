@@ -1,6 +1,7 @@
 {
   "open": {
     "name": "Open",
+    "mapChar": ".",
     "passable": true,
     "moveCost": { "default": 1 },
     "blocksLineOfSight": false,
@@ -8,6 +9,7 @@
   },
   "woods": {
     "name": "Woods",
+    "mapChar": "w",
     "passable": true,
     "moveCost": { "default": 2, "cavalry": 3 },
     "blocksLineOfSight": "beyondFirstWoodsHex",
@@ -18,12 +20,14 @@
   },
   "river": {
     "name": "River",
+    "mapChar": "~",
     "passable": false,
     "blocksLineOfSight": false,
     "volleyIntoMultiplier": 1.0
   },
   "mountain": {
     "name": "Mountain",
+    "mapChar": "^",
     "passable": false,
     "blocksLineOfSight": true,
     "volleyIntoMultiplier": 1.0

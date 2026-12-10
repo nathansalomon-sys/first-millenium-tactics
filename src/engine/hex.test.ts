@@ -7,6 +7,8 @@ import {
   hexDistance,
   hexEquals,
   hexKey,
+  hexLine,
+  hexesInRange,
   neighbor,
   neighbors,
   offsetToAxial,
@@ -85,5 +87,38 @@ describe('offset <-> axial', () => {
     expect(hexDistance(odd, offsetToAxial({ col: 4, row: 2 }))).toBe(1);
     expect(hexDistance(odd, offsetToAxial({ col: 5, row: 2 }))).toBe(1);
     expect(hexDistance(odd, offsetToAxial({ col: 3, row: 2 }))).toBe(2);
+  });
+});
+
+describe('hexesInRange', () => {
+  it('holds 1, 7 and 19 hexes at radius 0, 1 and 2, all within range', () => {
+    const center = hex(2, -1);
+    expect(hexesInRange(center, 0)).toEqual([center]);
+    expect(hexesInRange(center, 1)).toHaveLength(7);
+    const two = hexesInRange(center, 2);
+    expect(two).toHaveLength(19);
+    for (const h of two) expect(hexDistance(center, h)).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('hexLine', () => {
+  it('runs from end to end through neighboring hexes', () => {
+    const a = hex(0, 0);
+    const b = hex(4, -2);
+    const line = hexLine(a, b);
+    expect(line).toHaveLength(hexDistance(a, b) + 1);
+    expect(line[0]).toEqual(a);
+    expect(line[line.length - 1]).toEqual(b);
+    for (let i = 1; i < line.length; i++) {
+      expect(hexDistance(line[i - 1]!, line[i]!)).toBe(1);
+    }
+  });
+
+  it('is a single hex when both ends are the same', () => {
+    expect(hexLine(hex(1, 1), hex(1, 1))).toEqual([hex(1, 1)]);
+  });
+
+  it('gives the same hexes every time for a line along hex edges', () => {
+    expect(hexLine(hex(0, 0), hex(1, 1))).toEqual(hexLine(hex(0, 0), hex(1, 1)));
   });
 });
