@@ -114,12 +114,13 @@ export function hexesInRange(center: Hex, radius: number): Hex[] {
 /**
  * The hexes a straight line from `a` to `b` passes through, both ends included.
  * Points exactly on a hex edge are nudged the same way every time, so the line
- * is always the same (Red Blob Games' "line drawing").
+ * is always the same (Red Blob Games' "line drawing"). `side` -1 nudges the
+ * other way, giving the line through the hexes on the other side of each edge.
  */
-export function hexLine(a: Hex, b: Hex): Hex[] {
+export function hexLine(a: Hex, b: Hex, side: 1 | -1 = 1): Hex[] {
   const n = hexDistance(a, b);
   if (n === 0) return [{ q: a.q, r: a.r }];
-  const nudge = 1e-6;
+  const nudge = 1e-6 * side;
   const result: Hex[] = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;

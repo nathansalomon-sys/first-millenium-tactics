@@ -3,8 +3,8 @@
  *
  * `resolveTurn(state, ordersA, ordersB)` returns a new state and the ordered
  * list of what happened, without modifying its input. Phases so far: movement,
- * shock (src/engine/shock.ts) and melee (src/engine/melee.ts). Volleys and
- * morale arrive with their milestones.
+ * volleys (src/engine/volley.ts), shock (src/engine/shock.ts) and melee
+ * (src/engine/melee.ts). Morale and rout arrive with milestone M5.
  *
  * Movement runs in ticks of 1 MP. Each tick, every moving unit pays 1 MP
  * toward its next step and enters that hex on the tick its full cost (terrain
@@ -26,6 +26,7 @@ import { type MoveStep, checkMove } from './range';
 import { type RngState, nextFloat } from './rng';
 import { type MeleeEvent, meleePhase } from './melee';
 import { type ShockEvent, shockPhase } from './shock';
+import { type VolleyEvent, volleyPhase } from './volley';
 import type { MatchState, Unit } from './unit';
 
 export type TurnEvent =
@@ -54,6 +55,7 @@ export type TurnEvent =
       readonly charged: boolean;
     }
   | { readonly kind: 'turned'; readonly unitId: string; readonly facing: Facing }
+  | VolleyEvent
   | ShockEvent
   | MeleeEvent;
 
@@ -80,11 +82,12 @@ export function resolveTurn(
 ): TurnResult {
   const orders = [...ordersForTurn(state, 'A', ordersA), ...ordersForTurn(state, 'B', ordersB)];
   const moved = movementPhase(state, orders);
-  const shocked = shockPhase(moved.state, moved.events);
+  const shot = volleyPhase(moved.state, orders);
+  const shocked = shockPhase(shot.state, moved.events);
   const fought = meleePhase(shocked.state, orders, shocked.events);
   return {
     state: { ...fought.state, turn: state.turn + 1 },
-    events: [...moved.events, ...shocked.events, ...fought.events],
+    events: [...moved.events, ...shot.events, ...shocked.events, ...fought.events],
   };
 }
 
@@ -105,9 +108,11 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
 
   const movers: Mover[] = [];
   for (const order of orders) {
-    if (order.kind !== 'move') continue;
+    // Moves, and the optional 1-hex step before a volley.
+    if (order.kind === 'hold' || order.path === undefined || order.path.length < 2) continue;
     const unit = byId.get(order.unitId)!;
-    const check = checkMove(state, unit, order.path, order.facing);
+    const facingOrder = order.kind === 'move' ? order.facing : undefined;
+    const check = checkMove(state, unit, order.path, facingOrder);
     if (!check.ok) continue; // ordersForTurn already dropped illegal orders.
     movers.push({
       id: unit.id,
@@ -117,7 +122,7 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
       paid: 0,
       moved: 0,
       stopped: false,
-      finalFacing: order.facing ?? null,
+      finalFacing: facingOrder ?? null,
     });
   }
   movers.sort((a, b) => compareIds(a.id, b.id));

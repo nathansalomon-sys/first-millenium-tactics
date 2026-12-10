@@ -82,8 +82,17 @@ export function meleeDamage(map: GameMap, attacker: Unit, defender: Unit): Damag
   return { amount: units[attacker.type].melee * multiplier * taken * woods, arc };
 }
 
-/** Volley damage, before the spread: range falloff and shooting into woods on top. */
-export function volleyDamage(map: GameMap, attacker: Unit, defender: Unit): Damage {
+/**
+ * Volley damage, before the spread: range falloff and shooting into woods on
+ * top. A target that is engaged in melee can't watch for arrows and takes
+ * ×1.5 (decided 2026-12-10).
+ */
+export function volleyDamage(
+  map: GameMap,
+  attacker: Unit,
+  defender: Unit,
+  defenderEngaged = false,
+): Damage {
   const volley = units[attacker.type].volley;
   const arc = attackArc(attacker, defender);
   if (volley === null) return { amount: 0, arc };
@@ -92,7 +101,11 @@ export function volleyDamage(map: GameMap, attacker: Unit, defender: Unit): Dama
   const falloff: Record<string, number> = rules.volley.rangeFalloff;
   const into = cellAt(map, defender.position)?.terrain ?? 'open';
   const cover = terrain[into as keyof typeof terrain].volleyIntoMultiplier;
-  return { amount: volley.attack * multiplier * (falloff[String(range)] ?? 0) * cover, arc };
+  const engaged = defenderEngaged ? rules.volley.engagedTargetMultiplier : 1;
+  return {
+    amount: volley.attack * multiplier * (falloff[String(range)] ?? 0) * cover * engaged,
+    arc,
+  };
 }
 
 /**

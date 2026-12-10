@@ -29,15 +29,14 @@ The first full playtest of the rules is possible at the end of M5 (pass-and-play
 
 Spotted while reading the GDD for these tickets. Each needs a design decision before the ticket that depends on it. Raise them as Design question issues.
 
-| Gap                                                                                                              | Needed by |
-| ---------------------------------------------------------------------------------------------------------------- | --------- |
-| **Hex orientation**: pointy-top or flat-top?                                                                     | B-02      |
-| **Phone orientation**: landscape only, or portrait too?                                                          | B-02      |
-| **Size names**: Small / Medium / Large, or Light / Medium / Heavy?                                               | B-07      |
-| **Rotating on Hold**: does it use the same turning cost, and is there a limit?                                   | B-11      |
-| **Volley at a hex the target left**: movement resolves before volleys. Does the volley miss, or follow the unit? | M4        |
-| **Rout direction** when no enemy is visible, and when the path to its own edge is blocked.                       | M5        |
-| **Timers** in pass-and-play and against the AI: on or off?                                                       | M8        |
+| Gap                                                                                        | Needed by |
+| ------------------------------------------------------------------------------------------ | --------- |
+| **Hex orientation**: pointy-top or flat-top?                                               | B-02      |
+| **Phone orientation**: landscape only, or portrait too?                                    | B-02      |
+| **Size names**: Small / Medium / Large, or Light / Medium / Heavy?                         | B-07      |
+| **Rotating on Hold**: does it use the same turning cost, and is there a limit?             | B-11      |
+| **Rout direction** when no enemy is visible, and when the path to its own edge is blocked. | M5        |
+| **Timers** in pass-and-play and against the AI: on or off?                                 | M8        |
 
 ---
 
@@ -325,7 +324,7 @@ GDD → Combat model, Draft balance tables.
 - Melee phase: one target per unit; a unit hit from several sides strikes back at one.
 - Elevation and woods modifiers.
 - Combat events and their animation; damage numbers or bands shown to the player.
-- Golden scenarios for the GDD's playtest targets: frontal infantry clash breaks a side in about 6–10 turns; a flank attack in about 3; a Medium cavalry flank charge plus one round of melee leaves the target Shaken but not routed; archers wear a unit down to Worn over 6 volleys but do not break it alone.
+- Golden scenarios for the GDD's playtest targets: frontal infantry clash breaks a side in about 6–10 turns; a flank attack in about 3; a Medium cavalry flank charge plus one round of melee leaves the target Shaken but not routed; archers barely dent a free shield wall's front over 6 volleys, but wear engaged infantry down to Worn without breaking it.
 
 ## M5 — Morale, rout & rally (outline)
 

@@ -42,7 +42,9 @@
     "ammoPerVolley": 1,
     "maxHexesMovedBeforeVolley": 1,
     "rangeFalloff": { "2": 1.0, "3": 0.8, "4": 0.6 },
-    "friendlyUnitsBlock": false
+    "friendlyUnitsBlock": false,
+    "hitsFriendlyUnits": true,
+    "engagedTargetMultiplier": 1.5
   },
   "engagement": {
     "engagedMp": 1,

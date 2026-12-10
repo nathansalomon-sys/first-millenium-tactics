@@ -19,6 +19,7 @@ A 1v1 hex-based tactics game where each player commands a first-millennium army 
 - **Feel like a commander.** The decisions are about positioning, timing, flanks, managing armies, and when to commit reserves, not micro-managing individual soldiers.
 - **Historically grounded.** Morale and cohesion decide battles. Most losses happen once a unit breaks and is pursued. Flank and rear attacks are decisive.
 - **Readable and fast.** One unit per hex, Fire Emblem-level control, and a match capped at 25 minutes.
+- **Realistic over arcade (decided 2026-12-10).** When a rule could go either way, choose the more realistic mechanic over the more game-like one.
 
 **MVP scope:** 1v1, 3 unit types in 3 sizes (light, medium, heavy), 1 general per side with passive buffs, 2–3 handmade maps, simultaneous turns with phased resolution, fog of war, routing and rallying, chess-style timers. Everything else is in the backlog at the end of this doc.
 
@@ -122,7 +123,7 @@ Both players give orders at the same time, then the engine resolves everything i
 
 - **Move:** a path, plus an optional turn at the end (see Turning). Without one, the unit faces the way it last stepped. Moving into an enemy-adjacent hex ends movement. If the unit moved far enough, this counts as a charge (see Shock).
 - **Hold:** stay in place; rotating is allowed. Optionally pick a melee target: an enemy to fight if it is next to the unit and in its front arc.
-- **Volley (archers only):** shoot a target hex in range. Allowed after moving at most 1 hex.
+- **Volley (archers only):** shoot a target hex in range and line of sight. Allowed after moving at most 1 hex; range and sight are measured from where the archers end up. The volley hits whatever unit is in the hex when it lands, after movement, friend or foe, so a unit that steps out dodges it and one that steps in takes it. An empty hex is a miss, and the ammo is spent either way. If a blocked step leaves the hex out of range or sight, the volley is not shot.
 - **Disengage (engaged units only):** step 1 hex away from the enemy, at a morale cost.
 
 Units without a new order when the turn timer expires repeat their last order. Engaged units stay engaged.
@@ -175,7 +176,7 @@ S = Shock_type × M_size × M_arc × M_general × (1 − R_front)
 
 Cavalry shock is ×0.5 when charging an infantry unit's front arc, into woods, or uphill. These penalties stack.
 
-**Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes ×0.6. Into woods ×0.5. Friendly units do not block volleys; woods, mountains and higher hills do.
+**Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes ×0.6. Into woods ×0.5. A unit engaged in melee can't watch for arrows and takes ×1.5 volley damage (decided 2026-12-10). Friendly units do not block volleys; woods, mountains and higher hills do.
 
 **Worked example.** A Medium infantry unit (Melee 20, morale 70) attacks another infantry unit's front on open ground: 20 × 1.0 × 1.0 × 1.1 × 0.6 ≈ 13 endurance and about 1.3 HP per turn. The defender breaks in about 8 turns. The same attack into the flank deals 20 × 1.5 × 1.1 = 33 per turn and breaks it in about 3 turns.
 
@@ -215,7 +216,7 @@ Units commit by engaging, break when endurance runs out, and can recover if left
 You only see enemies inside at least one of your units' vision range and line of sight. What you can see of an enemy is approximate.
 
 - **Vision range:** infantry 4 hexes, archers 5, cavalry 6 (cavalry are the natural scouts). Higher ground adds +2.
-- **Line of sight:** blocked by mountains, by hexes of higher elevation, and by woods beyond the first woods hex. Units inside woods are seen only from adjacent hexes.
+- **Line of sight:** a straight line from hex center to hex center. A hex in between blocks it if it is a mountain, higher than both ends, or woods (unless the viewer stands higher than the woods hex). The target hex itself never blocks, so archers can shoot into the first woods hex. A line running exactly along a hex edge is clear if either side is clear. Units inside woods are seen only from adjacent hexes. (Exact rule decided 2026-12-10.)
 - **What you see of an enemy:** its type, size, facing, and whether it is routing. Endurance shows only as a band: Fresh (above 66), Worn (33–66), Shaken (below 33). HP is hidden.
 - **Last-known markers:** when an enemy leaves your vision, a ghost marker stays at its last seen hex, showing the turn it was seen.
 - **Before the battle:** army composition and deployment are hidden from the opponent.
@@ -261,7 +262,7 @@ Base stats for Medium units. Apply the size modifiers from Units for Small and L
 
 - A frontal infantry clash should take about 6–10 turns to break one side. A flank attack should break it in about 3.
 - A Medium cavalry charge into a flank (30 × 1.5 = 45 endurance) plus one round of melee should leave the target Shaken but not routed.
-- Archers should be able to wear a unit down to Worn over their 6 volleys, but not break it alone.
+- Against a shield wall that is free to watch for arrows, archers barely dent its front over their 6 volleys (it stays Fresh). Against infantry engaged in melee, 6 front volleys from 2 hexes wear it down to Worn without breaking it alone (decided 2026-12-10).
 - A typical match should reach a decision in about 15–20 turns, inside the 25-minute cap.
 
 ## Visual direction
