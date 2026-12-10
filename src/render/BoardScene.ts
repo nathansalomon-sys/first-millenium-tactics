@@ -2,7 +2,8 @@
  * The battlefield: draws a loaded map (terrain, elevation) and the units, fits
  * it on screen, lets the player zoom, pan and tap, and shows the orders being
  * planned (reachable hexes, path arrows, final facings). What each tap does
- * is decided in planning.ts.
+ * is decided in planning.ts; whose turn it is, in hotseat.ts. After both
+ * players confirm, it plays the turn back tick by tick.
  *
  * Gestures: one finger (or mouse) drags to pan, two fingers pinch to zoom,
  * the mouse wheel zooms toward the cursor, and a tap that did not move selects
@@ -10,10 +11,19 @@
  */
 import Phaser from 'phaser';
 import riverCrossing from '../data/maps/river-crossing.json';
-import { arcOfSide } from '../engine/facing';
+import { type Facing, arcOfSide } from '../engine/facing';
 import { DIRECTIONS, type Hex, axialToOffset, neighbor, offsetToAxial } from '../engine/hex';
-import { type GameMap, type MapFile, cellAt, isOnMap, loadMap } from '../engine/map';
-import { type MatchState, createMatch, unitAt } from '../engine/unit';
+import { type GameMap, type MapFile, type PlayerId, cellAt, isOnMap, loadMap } from '../engine/map';
+import type { TurnEvent } from '../engine/resolve';
+import { type MatchState, type Unit, createMatch, unitAt } from '../engine/unit';
+import {
+  type Loop,
+  type Phase,
+  confirmOrders,
+  handOverDone,
+  newLoop,
+  playbackDone,
+} from './hotseat';
 import {
   type Plan,
   clearOrder,
@@ -57,6 +67,30 @@ export const PLAN_CHANGED = 'plan-changed';
 export const CLEAR_ORDER = 'clear-order';
 /** HUD → board: the player confirms their orders. */
 export const CONFIRM_ORDERS = 'confirm-orders';
+/** Board → HUD: the turn loop moved on. Payload: PhaseStatus. */
+export const PHASE_CHANGED = 'phase-changed';
+/** HUD → board: the player the device was handed to is ready. */
+export const HANDOVER_DONE = 'handover-done';
+/** HUD → board: start the match again from the starting layout. */
+export const RESTART = 'restart';
+
+/** How long one movement tick takes to play back, in milliseconds. */
+const TICK_MS = 260;
+/** Pause after the last tick before the hand-over screen. */
+const PLAYBACK_END_MS = 700;
+
+export interface PhaseStatus {
+  readonly phase: Phase['kind'];
+  /** The planning player, or the one the device goes to. Null during playback. */
+  readonly player: PlayerId | null;
+  readonly turn: number;
+}
+
+/** Where a unit is drawn during playback, when that differs from its state. */
+interface Shown {
+  readonly point: Point;
+  readonly facing: Facing;
+}
 
 export interface PlanStatus {
   readonly ordered: number;
@@ -67,14 +101,17 @@ export interface PlanStatus {
 
 export class BoardScene extends Phaser.Scene {
   private map!: GameMap;
-  private match!: MatchState;
+  private loop!: Loop;
   private board!: Size;
   private highlight!: Phaser.GameObjects.Graphics;
   private tokens!: Phaser.GameObjects.Graphics;
   private orderLayer!: Phaser.GameObjects.Graphics;
   private facingLayer!: Phaser.GameObjects.Graphics;
-  /** Until pass-and-play arrives, Blue (player A) plans and Red stands still. */
   private plan: Plan = newPlan('A');
+  /** The state drawn on the board: the match, or the turn's start during playback. */
+  private shown!: MatchState;
+  private override = new Map<string, Shown>();
+  private contactLayer!: Phaser.GameObjects.Graphics;
 
   private zoom = 1;
   private center: Point = { x: 0, y: 0 };
@@ -95,15 +132,12 @@ export class BoardScene extends Phaser.Scene {
     const px = boardPixelSize(this.map.width, this.map.height, HEX_SIZE);
     this.board = { width: px.x, height: px.y };
 
-    // Fixed seed for now: nothing random happens until turns resolve.
-    this.match = createMatch(this.map, 1);
-
     this.drawMap();
     this.highlight = this.add.graphics();
     this.orderLayer = this.add.graphics();
     this.tokens = this.add.graphics();
     this.facingLayer = this.add.graphics();
-    this.drawUnits();
+    this.contactLayer = this.add.graphics();
 
     this.input.addPointer(1);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
@@ -116,14 +150,137 @@ export class BoardScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.game.events.on(CLEAR_ORDER, this.onClearOrder, this);
     this.game.events.on(CONFIRM_ORDERS, this.onConfirm, this);
+    this.game.events.on(HANDOVER_DONE, this.onHandOverDone, this);
+    this.game.events.on(RESTART, this.startMatch, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(CLEAR_ORDER, this.onClearOrder, this);
       this.game.events.off(CONFIRM_ORDERS, this.onConfirm, this);
+      this.game.events.off(HANDOVER_DONE, this.onHandOverDone, this);
+      this.game.events.off(RESTART, this.startMatch, this);
     });
 
     this.scene.launch('hud', { mapName: this.map.name });
-    this.time.delayedCall(0, () => this.emitPlan());
+    this.startMatch();
+  }
+
+  private get match(): MatchState {
+    return this.loop.match;
+  }
+
+  /** A new match from the map's starting layout, with a fresh seed for its rolls. */
+  private startMatch(): void {
+    this.tweens.killAll();
+    this.time.removeAllEvents();
+    // The engine stays deterministic: the seed is picked once here and stored in the state.
+    const seed = Math.floor(Math.random() * 0x7fffffff);
+    this.loop = newLoop(createMatch(this.map, seed));
+    this.enterPhase();
+  }
+
+  // -------------------------------------------------------------------------
+  // Turn loop
+  // -------------------------------------------------------------------------
+
+  private enterPhase(): void {
+    const phase = this.loop.phase;
+    this.shown = phase.kind === 'playback' ? phase.from : this.match;
+    this.override.clear();
+    this.contactLayer.clear();
+    // A fresh plan each time: nothing from the previous player stays drawn.
+    this.plan = newPlan(phase.kind === 'planning' ? phase.player : 'A');
+    this.redraw();
+    this.game.events.emit(HEX_SELECTED, null);
+    const status: PhaseStatus = {
+      phase: phase.kind,
+      player:
+        phase.kind === 'planning' ? phase.player : phase.kind === 'handover' ? phase.to : null,
+      turn: phase.kind === 'playback' ? phase.from.turn : this.match.turn,
+    };
+    // Deferred so the HUD scene has finished creating on the first call.
+    this.time.delayedCall(0, () => {
+      this.game.events.emit(PHASE_CHANGED, status);
+      this.emitPlan();
+    });
+    if (phase.kind === 'playback') this.playBack(phase.events);
+  }
+
+  private get planning(): boolean {
+    return this.loop.phase.kind === 'planning';
+  }
+
+  private onConfirm(): void {
+    if (!this.planning) return;
+    this.plan = confirm(this.plan);
+    this.loop = confirmOrders(this.loop, Object.values(this.plan.orders));
+    this.enterPhase();
+  }
+
+  private onHandOverDone(): void {
+    this.loop = handOverDone(this.loop);
+    this.enterPhase();
+  }
+
+  /** Animate the turn tick by tick, then hand the device back. */
+  private playBack(events: readonly TurnEvent[]): void {
+    const lastTick = Math.max(0, ...events.map((e) => ('tick' in e ? e.tick : 0)));
+    const at = new Map<string, { hex: Hex; facing: Facing }>(
+      this.shown.units.map((u) => [u.id, { hex: u.position, facing: u.facing }]),
+    );
+    const playTick = (tick: number): void => {
+      if (tick > lastTick) {
+        // Facings ordered at the end of a path, and Hold rotations.
+        for (const e of events) {
+          if (e.kind !== 'turned') continue;
+          const u = at.get(e.unitId)!;
+          this.override.set(e.unitId, { point: this.hexPoint(u.hex), facing: e.facing });
+        }
+        this.drawUnits();
+        this.time.delayedCall(PLAYBACK_END_MS, () => {
+          this.loop = playbackDone(this.loop);
+          this.enterPhase();
+        });
+        return;
+      }
+      const moves = events.filter((e) => e.kind === 'moved' && e.tick === tick);
+      const contacts = events.filter((e) => e.kind === 'contact' && e.tick === tick);
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: TICK_MS,
+        ease: 'Sine.easeInOut',
+        onUpdate: (tween) => {
+          const t = tween.getValue() ?? 1;
+          for (const e of moves) {
+            if (e.kind !== 'moved') continue;
+            const a = this.hexPoint(e.from);
+            const b = this.hexPoint(e.to);
+            this.override.set(e.unitId, {
+              point: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t },
+              facing: e.facing,
+            });
+          }
+          this.drawUnits();
+        },
+        onComplete: () => {
+          for (const e of moves) {
+            if (e.kind === 'moved') at.set(e.unitId, { hex: e.to, facing: e.facing });
+          }
+          for (const e of contacts) {
+            if (e.kind === 'contact') this.drawContact(at.get(e.unitId)!.hex);
+          }
+          playTick(tick + 1);
+        },
+      });
+    };
+    playTick(1);
+  }
+
+  /** A ring around a unit that made contact this turn. */
+  private drawContact(h: Hex): void {
+    const c = this.hexPoint(h);
+    this.contactLayer.lineStyle(HEX_SIZE * 0.1, 0xffb74d, 1);
+    this.contactLayer.strokeCircle(c.x, c.y, HEX_SIZE * 0.8);
   }
 
   // -------------------------------------------------------------------------
@@ -169,8 +326,10 @@ export class BoardScene extends Phaser.Scene {
   private drawUnits(): void {
     this.tokens.clear();
     const selected = selectedUnit(this.match, this.plan);
-    for (const unit of this.match.units) {
-      const c = this.hexPoint(unit.position);
+    for (const base of this.shown.units) {
+      const moved = this.override.get(base.id);
+      const unit: Unit = moved === undefined ? base : { ...base, facing: moved.facing };
+      const c = moved?.point ?? this.hexPoint(unit.position);
       drawToken(this.tokens, unit, c, HEX_SIZE, selected?.id === unit.id);
       if (this.plan.orders[unit.id] !== undefined) drawOrderBadge(this.tokens, c, HEX_SIZE);
     }
@@ -259,6 +418,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private onTap(hex: Hex | null): void {
+    if (!this.planning) return;
     this.plan = tap(this.match, this.plan, hex);
     this.redraw(hex);
     if (hex === null) {
@@ -293,11 +453,6 @@ export class BoardScene extends Phaser.Scene {
   private onClearOrder(): void {
     if (this.plan.selected === null || this.plan.confirmed) return;
     this.plan = clearOrder(this.plan, this.plan.selected);
-    this.redraw();
-  }
-
-  private onConfirm(): void {
-    this.plan = confirm(this.plan);
     this.redraw();
   }
 
