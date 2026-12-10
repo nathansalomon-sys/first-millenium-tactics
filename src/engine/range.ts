@@ -7,7 +7,9 @@
  * - MP per turn from the unit's type and size; engaged units have
  *   `rules.engagement.engagedMp` and no free turning step.
  * - Terrain and uphill costs from movement.ts.
- * - A unit cannot enter or pass through a hex holding any other unit.
+ * - A unit cannot enter or pass through an enemy's hex. It may plan a route
+ *   through or into a friendly unit's hex, because that unit may move away
+ *   during the turn; resolution stops it if the hex is still occupied.
  * - Entering a hex next to an enemy ends the move.
  * - The unit turns to face each step it takes (the corner nearer its old
  *   facing); each facing step costs MP as in facing.ts, the first one each
@@ -144,8 +146,12 @@ function stepInto(
   if (side === null) return null;
   const terrainCost = stepCost(state.map, from.hex, to, unit.type);
   if (terrainCost === null) return null;
+  // A friendly unit may move out of the way during the turn (decided
+  // 2026-12-10), so planning may route through or into its hex; resolution
+  // blocks the move if the hex is still occupied when the unit gets there.
   const occupant = unitAt(state, to);
-  if (occupant !== undefined && occupant.id !== unit.id) return null;
+  if (occupant !== undefined && occupant.id !== unit.id && occupant.owner !== unit.owner)
+    return null;
   const facing = facingAfterStep(from.facing, side);
   const steps = turnSteps(from.facing, facing);
   return {
@@ -155,8 +161,21 @@ function stepInto(
   };
 }
 
+/** One step of a checked move: the hex entered, its MP (terrain + turning) and the facing after it. */
+export interface MoveStep {
+  readonly hex: Hex;
+  readonly cost: number;
+  readonly facing: Facing;
+}
+
 export type MoveCheck =
-  | { readonly ok: true; readonly cost: number; readonly facing: Facing; readonly contact: boolean }
+  | {
+      readonly ok: true;
+      readonly cost: number;
+      readonly facing: Facing;
+      readonly contact: boolean;
+      readonly steps: readonly MoveStep[];
+    }
   | { readonly ok: false; readonly reason: string };
 
 /**
@@ -178,18 +197,21 @@ export function checkMove(
   let at = { hex: unit.position, facing: unit.facing, turned: false };
   let cost = 0;
   let contact = false;
+  const steps: MoveStep[] = [];
 
   for (let i = 1; i < path.length; i++) {
     const to = path[i]!;
     if (contact) return { ok: false, reason: 'The move must end where it first meets an enemy' };
     if (directionTo(at.hex, to) === null)
       return { ok: false, reason: `Step ${i} is not to a neighboring hex` };
-    if (unitAt(state, to) !== undefined)
-      return { ok: false, reason: `Step ${i} enters an occupied hex` };
+    const occupant = unitAt(state, to);
+    if (occupant !== undefined && occupant.owner !== unit.owner)
+      return { ok: false, reason: `Step ${i} enters an enemy's hex` };
     const step = stepInto(state, unit, at, to, engaged);
     if (step === null)
       return { ok: false, reason: `Step ${i} enters impassable ground or leaves the map` };
     cost += step.cost;
+    steps.push({ hex: to, cost: step.cost, facing: step.facing });
     at = { hex: to, facing: step.facing, turned: at.turned || step.turned };
     contact = adjacentEnemies(state, unit, to).length > 0;
   }
@@ -200,5 +222,5 @@ export function checkMove(
     facing = finalFacing;
   }
   if (cost > mp) return { ok: false, reason: `The move costs ${cost} MP; the unit has ${mp}` };
-  return { ok: true, cost, facing, contact };
+  return { ok: true, cost, facing, contact, steps };
 }

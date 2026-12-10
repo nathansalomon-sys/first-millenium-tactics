@@ -131,6 +131,10 @@ Units without a new order when the turn timer expires repeat their last order. E
 
 1. **Rout movement.** Routing units flee automatically.
 2. **Movement.** Moves happen in ticks of 1 MP, so faster units cover more ground and reach flanks first. If two units want the same hex in the same tick, initiative decides: higher morale moves first, then the smaller unit (fewer HP), then a seeded random roll. The loser stops in its previous hex.
+   - A unit enters a hex on the tick its full cost has been paid, so a 2 MP woods hex takes two ticks.
+   - A unit may enter a hex that another unit leaves in the same tick, so columns can march nose to tail. Two units that would swap hexes both stop instead, and a unit cannot pass through an enemy.
+   - A unit may plan a path through a friend's hex. If that hex is still occupied when the unit wants to step in, it stops where it is.
+   - When enemies become adjacent during movement, both stop at once, whichever of them moved. Either one counts as charging if it moved far enough this turn (see Shock).
 3. **Volleys.** All archers fire at once.
 4. **Shock.** Units that charged into contact this turn apply their shock damage.
 5. **Melee.** Every engaged unit attacks one enemy, either the one it charged or the one in its front arc. A unit hit from several sides still strikes back at only one of them, which is what makes flanking pay.

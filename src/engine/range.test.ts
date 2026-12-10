@@ -113,13 +113,20 @@ describe('movement range: worked examples (backlog B-09)', () => {
 });
 
 describe('movement range: occupied hexes and engagement', () => {
-  it('cannot enter or pass through a hex holding any unit', () => {
-    // A wall of friendly units across row 5 except the far edge.
+  it("cannot enter or pass through an enemy's hex", () => {
+    // A wall of enemy units across row 4 except the far edge.
     const u = unit('a', 'A', 'infantry', 'medium', at(1, 6), N);
-    const wall = [0, 1, 2, 3].map((c) => unit(`w${c}`, 'A', 'infantry', 'small', at(c, 5), N));
+    const wall = [0, 1, 2, 3].map((c) => unit(`w${c}`, 'B', 'infantry', 'small', at(c, 4), S));
     const r = reachable(match(board(OPEN), [u, ...wall]), u);
     for (const w of wall) expect(r.has(hexKey(w.position))).toBe(false);
-    expect(r.has(hexKey(at(1, 4)))).toBe(false);
+    expect(r.has(hexKey(at(1, 3)))).toBe(false);
+  });
+
+  it("may plan through a friend's hex, since the friend may move away first", () => {
+    const u = unit('a', 'A', 'infantry', 'medium', at(2, 6), N);
+    const friend = unit('f', 'A', 'infantry', 'small', at(2, 5), N);
+    const r = reachable(match(board(OPEN), [u, friend]), u);
+    expect(r.has(hexKey(friend.position))).toBe(true);
   });
 
   it('an engaged unit has 1 MP and no free turning step', () => {
@@ -167,7 +174,7 @@ describe('turning while moving (each facing change costs, first step free)', () 
 
 describe('checkMove reasons', () => {
   const u = unit('a', 'A', 'infantry', 'medium', at(2, 6), N);
-  const blocker = unit('b', 'A', 'infantry', 'small', at(2, 5), N);
+  const blocker = unit('b', 'B', 'infantry', 'small', at(2, 5), S);
   const state = match(board(OPEN), [u, blocker]);
 
   it('rejects a path that does not start at the unit', () => {
@@ -184,10 +191,10 @@ describe('checkMove reasons', () => {
     });
   });
 
-  it('rejects entering an occupied hex', () => {
+  it("rejects entering an enemy's hex", () => {
     expect(checkMove(state, u, [u.position, at(2, 5)])).toMatchObject({
       ok: false,
-      reason: /occupied/,
+      reason: /enemy's hex/,
     });
   });
 
