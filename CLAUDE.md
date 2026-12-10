@@ -14,6 +14,7 @@ The owner designs the game, writes the tickets and reviews every pull request. H
 | `docs/BACKLOG.md`                        | Milestones, draft tickets, and rules gaps that need a design decision.                |
 | `docs/TECH_STACK.md`                     | The tools, why they were chosen, and the route to the app stores.                     |
 | `docs/DECISIONS.md`                      | Dated log of decisions, including provisional ones still to confirm.                  |
+| `studio/README.md`                       | How the AI studio works; role charters live in `studio/roles/`.                       |
 | `docs/research/competitive-landscape.md` | Takeaways from competitor research. Background, not requirements.                     |
 
 Read the GDD section a ticket points to before writing any rules code. Do not rely on memory of it.

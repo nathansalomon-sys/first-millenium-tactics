@@ -2,6 +2,16 @@
 
 Newest first. Add a dated line whenever a design or technical decision is made, and update `docs/GDD.md` in the same pull request if it changes a rule.
 
+## Open questions — waiting on Nathan
+
+Raised by any studio role (see `studio/README.md`). The producer brings each to Nathan; once answered, move it to a dated entry below and update the GDD and issues it affects.
+
+| #   | Question                                                          | The conflict                                                                                                                                                                                                                                                          | Blocks                    |
+| --- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Q1  | Does a unit face one hexside or a corner?                         | `docs/GDD.md` (Board and facing) says each unit faces one of the 6 hexsides, with a 3-side front, 2-side flank and 1-side rear. Issue #5 says a unit faces the corner between 2 hexsides, with a 2-side front, 2-side flank and 2-side rear.                          | #5 and all combat arcs    |
+| Q2  | Do we keep the square-grid variant from issue #4?                 | The GDD describes a hex board only. Issue #4 adds a square map toggle so the two can be compared. Keeping it means the engine needs a grid interface that both shapes share.                                                                                          | #4, grid code design      |
+| Q3  | Which ticket list is canonical: GitHub issues or the backlog doc? | Issues #2–#14 ("MVP 1–13") and `docs/BACKLOG.md` (B-01 to B-14, milestones M0–M10) split the work differently. The studio uses GitHub issues as its queue, so the proposal is to make issues canonical and keep `docs/BACKLOG.md` for milestones and rules gaps only. | Producer's queue ordering |
+
 ## Provisional — to confirm
 
 These were chosen while setting up the repo so the skeleton could run. They are placeholders, not decisions. Confirm or change each before building on it.
