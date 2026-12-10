@@ -16,9 +16,15 @@
   },
   "damage": {
     "arcMultiplier": { "front": 1.0, "flank": 1.5, "rear": 2.0 },
+    "cavalryArcMultiplier": { "front": 1.0, "flank": 2.0, "rear": 2.5 },
     "moraleMultiplier": { "base": 0.75, "perMoralePoint": 0.005 },
     "randomSpread": { "min": 0.85, "max": 1.15 },
     "bleedToHpWhileSteady": { "melee": 0.1, "volley": 0.05, "shock": 0.2 }
+  },
+  "turning": {
+    "mpPerStep": 1,
+    "freeStepsPerTurn": 1,
+    "freeStepsWhenEngaged": 0
   },
   "elevation": {
     "uphillMoveCost": 1,

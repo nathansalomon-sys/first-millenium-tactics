@@ -17,8 +17,8 @@ function lane(terrainRow1: string, elevationRow1 = '000000'): ReturnType<typeof 
     elevation: ['000000', elevationRow1, '000000'],
     zones: ['A....B', 'A....B', 'A....B'],
     defaultArmy: {
-      A: [{ type: 'infantry', size: 'medium', col: 0, row: 0 }],
-      B: [{ type: 'infantry', size: 'medium', col: 5, row: 0 }],
+      A: [{ type: 'infantry', size: 'medium', col: 0, row: 0, facing: 1 }],
+      B: [{ type: 'infantry', size: 'medium', col: 5, row: 0, facing: 1 }],
     },
   };
   return loadMap(file);

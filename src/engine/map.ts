@@ -18,6 +18,7 @@ import {
   type UnitSize,
   type UnitType,
 } from '../data';
+import { type Facing, isFacing } from './facing';
 import { type Hex, axialToOffset, hexKey, neighbors, offsetToAxial } from './hex';
 
 export type PlayerId = 'A' | 'B';
@@ -29,6 +30,8 @@ export interface MapFileUnit {
   size: string;
   col: number;
   row: number;
+  /** Hex corner the unit starts facing, 0–5 (see facing.ts). */
+  facing: number;
 }
 
 /** The JSON shape of a map file. */
@@ -57,6 +60,7 @@ export interface StartingUnit {
   readonly type: UnitType;
   readonly size: UnitSize;
   readonly position: Hex;
+  readonly facing: Facing;
 }
 
 export interface GameMap {
@@ -232,8 +236,9 @@ function loadArmy(
     if (!terrain[cell!.terrain].passable)
       fail(`${label} is on impassable ${cell!.terrain} at ${where}`);
     if (cell!.zone !== player) fail(`${label} at ${where} is outside its deployment zone`);
+    if (!isFacing(entry.facing)) fail(`${label} has facing "${entry.facing}"; use a corner 0–5`);
     cost += unitCost(type, size);
-    return { type, size, position };
+    return { type, size, position, facing: entry.facing as Facing };
   });
 
   if (cost > map.budget) {

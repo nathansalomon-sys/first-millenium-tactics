@@ -1,0 +1,95 @@
+/**
+ * Units and the match state (GDD → Units; docs/ARCHITECTURE.md → Suggested data model).
+ * Everything here is plain data, so a match can be saved as JSON and replayed.
+ */
+import { type UnitSize, type UnitType, sizes, unitMp, units } from '../data';
+import type { Facing } from './facing';
+import { type Hex, hexKey } from './hex';
+import { type GameMap, PLAYERS, type PlayerId, isPassable } from './map';
+import { type RngState, createRng } from './rng';
+
+export type UnitStatus = 'steady' | 'routing' | 'destroyed' | 'fled';
+
+export interface Unit {
+  readonly id: string;
+  readonly owner: PlayerId;
+  readonly type: UnitType;
+  readonly size: UnitSize;
+  readonly position: Hex;
+  readonly facing: Facing;
+  readonly hp: number;
+  readonly endurance: number;
+  readonly morale: number;
+  /** Volleys left; 0 for units that cannot shoot. */
+  readonly ammo: number;
+  readonly status: UnitStatus;
+  /** Repeated when the turn timer runs out. The order type arrives with the orders ticket. */
+  readonly lastOrder: null;
+}
+
+export interface MatchState {
+  readonly map: GameMap;
+  readonly units: readonly Unit[];
+  readonly turn: number;
+  readonly rng: RngState;
+}
+
+/** A fresh unit with its starting stats from the data files. */
+export function createUnit(
+  id: string,
+  owner: PlayerId,
+  type: UnitType,
+  size: UnitSize,
+  position: Hex,
+  facing: Facing,
+): Unit {
+  const t = units[type];
+  return {
+    id,
+    owner,
+    type,
+    size,
+    position,
+    facing,
+    hp: sizes[size].hp,
+    endurance: t.endurance,
+    morale: t.startingMorale,
+    ammo: t.volley?.ammo ?? 0,
+    status: 'steady',
+    lastOrder: null,
+  };
+}
+
+/** Movement points the unit has each turn (type MP plus size modifier). */
+export function mpOf(unit: Pick<Unit, 'type' | 'size'>): number {
+  return unitMp(unit.type, unit.size);
+}
+
+/** Starting state of a match on `map`, with each player's default army. */
+export function createMatch(map: GameMap, seed: number): MatchState {
+  const created: Unit[] = [];
+  for (const player of PLAYERS) {
+    map.defaultArmy[player].forEach((u, i) => {
+      created.push(createUnit(`${player}${i + 1}`, player, u.type, u.size, u.position, u.facing));
+    });
+  }
+  return checkUnits({ map, units: created, turn: 1, rng: createRng(seed) });
+}
+
+/** Throws if two units share a hex or a unit stands off the map or on impassable ground. */
+export function checkUnits(state: MatchState): MatchState {
+  const occupied = new Set<string>();
+  for (const unit of state.units) {
+    const key = hexKey(unit.position);
+    if (occupied.has(key)) throw new Error(`Two units on hex ${key}`);
+    if (!isPassable(state.map, unit.position))
+      throw new Error(`Unit ${unit.id} is not on a passable hex`);
+    occupied.add(key);
+  }
+  return state;
+}
+
+export function unitAt(state: MatchState, h: Hex): Unit | undefined {
+  const key = hexKey(h);
+  return state.units.find((u) => hexKey(u.position) === key);
+}

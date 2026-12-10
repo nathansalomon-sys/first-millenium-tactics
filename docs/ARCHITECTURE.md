@@ -129,20 +129,18 @@ Notes on how the GDD was transcribed:
 
 Each map is one JSON file in `src/data/maps/`. `loadMap` in `src/engine/map.ts` checks it and turns it into a `GameMap` (plain data, looked up by axial hex). The board is written as rows of characters, one per hex, in odd-r offset order (row 0 at the top; odd rows sit half a hex to the right), so a map can be read and edited by eye.
 
-| Field         | What it holds                                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`, `name`  | Map id and display name                                                                                                              |
-| `width`       | Hexes per row                                                                                                                        |
-| `height`      | Number of rows                                                                                                                       |
-| `budget`      | Army budget in points                                                                                                                |
-| `terrain`     | One string per row, one character per hex: each terrain's `mapChar` in `terrain.json` (`.` open, `w` woods, `~` river, `^` mountain) |
-| `elevation`   | One string per row, one digit per hex: 0, 1 or 2                                                                                     |
-| `zones`       | One string per row: `A` or `B` for a player's deployment hex, `.` for neither                                                        |
-| `defaultArmy` | `{ "A": [...], "B": [...] }`, each unit as `{ "type", "size", "col", "row" }`                                                        |
+| Field         | What it holds                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `name`  | Map id and display name                                                                                                                                                                 |
+| `width`       | Hexes per row                                                                                                                                                                           |
+| `height`      | Number of rows                                                                                                                                                                          |
+| `budget`      | Army budget in points                                                                                                                                                                   |
+| `terrain`     | One string per row, one character per hex: each terrain's `mapChar` in `terrain.json` (`.` open, `w` woods, `~` river, `^` mountain)                                                    |
+| `elevation`   | One string per row, one digit per hex: 0, 1 or 2                                                                                                                                        |
+| `zones`       | One string per row: `A` or `B` for a player's deployment hex, `.` for neither                                                                                                           |
+| `defaultArmy` | `{ "A": [...], "B": [...] }`, each unit as `{ "type", "size", "col", "row", "facing" }`, facing being a hex corner 0–5 (corner 1 points down the map, 4 up; see `src/engine/facing.ts`) |
 
 The loader rejects a map, with a message naming the problem and the hex, when: a terrain character is unknown; a row count or row length does not match `height` / `width`; an elevation is outside 0–2; a player has no deployment zone, or a zone covers impassable terrain; impassable terrain cuts zone A off from zone B; a default army is empty, over budget or over 10 units; a starting unit is off the map, on impassable terrain, outside its own zone, of unknown type or size, or shares a hex with another unit.
-
-Starting facing is not in the format yet; it arrives with the units ticket.
 
 ## The client
 
