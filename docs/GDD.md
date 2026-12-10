@@ -76,15 +76,17 @@ There are three unit types, each with one defining trait. Each type comes in thr
 
 - **Infantry — shield wall.** Takes 40% less damage from attacks into its front arc (melee, shock and volleys).
 - **Foot archers — volleys.** Attack from 2–4 hexes away with limited ammo. Weak in melee, and they take ×1.25 melee damage.
-- **Cavalry — speed and shock.** Twice the infantry's MP, which lets it reach flanks, plus the strongest shock. No frontal protection. Shock is halved when charging an infantry unit's front arc, into woods, or uphill.
+- **Cavalry — speed and shock.** Twice the infantry's MP, which lets it reach flanks, plus the strongest shock and a bigger bonus than other types when hitting a flank or rear. No frontal protection. Shock is halved when charging an infantry unit's front arc, into woods, or uphill.
 
 **Size effects**
 
-| Size   | HP  | Cost multiplier | MP modifier | Turning cost per facing step | Shock multiplier |
-| ------ | --- | --------------- | ----------- | ------------------------ | ---------------- |
-| Small  | 60  | ×0.6            | +1          | 0 MP                     | ×0.7             |
-| Medium | 100 | ×1.0            | 0           | 0.5 MP                   | ×1.0             |
-| Large  | 150 | ×1.5            | −1          | 1 MP                     | ×1.3             |
+| Size   | HP  | Cost multiplier | MP modifier | Turning cost per facing step (tuning only) | Shock multiplier |
+| ------ | --- | --------------- | ----------- | ------------------------------------------ | ---------------- |
+| Small  | 60  | ×0.6            | +1          | 0 MP                                       | ×0.7             |
+| Medium | 100 | ×1.0            | 0           | 0.5 MP                                     | ×1.0             |
+| Large  | 150 | ×1.5            | −1          | 1 MP                                       | ×1.3             |
+
+**Turning.** Turning one facing step (60°) costs 1 MP, except the first step a unit turns each turn, which is free. After a move, the unit faces the direction of its last step unless its order adds a turn. The size-based turning costs in the table above are not used in the MVP; they stay in the data for tuning.
 
 No unit spans more than one hex in the MVP. The Large cap keeps big armies built as several adjacent units, which preserves flanking.
 
@@ -116,7 +118,7 @@ Both players give orders at the same time, then the engine resolves everything i
 
 **Orders (one per unit)**
 
-- **Move:** a path plus a final facing. Moving into an enemy-adjacent hex ends movement. If the unit moved far enough, this counts as a charge (see Shock).
+- **Move:** a path, plus an optional turn at the end (see Turning). Without one, the unit faces the way it last stepped. Moving into an enemy-adjacent hex ends movement. If the unit moved far enough, this counts as a charge (see Shock).
 - **Hold:** stay in place; rotating is allowed.
 - **Volley (archers only):** shoot a target hex in range. Allowed after moving at most 1 hex.
 - **Disengage (engaged units only):** step 1 hex away from the enemy, at a morale cost.
@@ -144,7 +146,7 @@ D = Atk × (HP_attacker / 100) × M_arc × M_terrain × M_morale × M_general ×
 ```
 
 - **Atk:** the unit's Melee or Volley value.
-- **M_arc:** front ×1.0, flank ×1.5, rear ×2.0.
+- **M_arc:** front ×1.0, flank ×1.5, rear ×2.0. Cavalry attacking: flank ×2.0, rear ×2.5.
 - **M_terrain:** from the terrain table (uphill, downhill, woods), multiplied together.
 - **M_morale:** 0.75 + morale / 200. That gives ×0.75 at morale 0, ×1.0 at 50 and ×1.25 at 100.
 - **R_front:** the defender's front damage reduction, applied only to front-arc hits (infantry 0.40, others 0).
@@ -345,4 +347,4 @@ What differs from the Claude project doc as it stood on 2026-11-14:
 
 Rules, numbers and tables are unchanged, except for the dated changes below.
 
-Changed on 2026-12-10 (Nathan): units face a hex corner instead of a hexside, and the facing arcs are now 2 front, 2 flank and 2 rear hexsides. See `docs/DECISIONS.md`.
+Changed on 2026-12-10 (Nathan): units face a hex corner instead of a hexside, and the facing arcs are now 2 front, 2 flank and 2 rear hexsides. Turning costs 1 MP per step with the first step each turn free, replacing the size-based turning cost. Cavalry gets flank ×2.0 and rear ×2.5. See `docs/DECISIONS.md`.

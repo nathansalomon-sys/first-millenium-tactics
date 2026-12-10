@@ -6,7 +6,9 @@ Newest first. Add a dated line whenever a design or technical decision is made, 
 
 Raised by any studio role (see `studio/README.md`). The producer brings each to Nathan; once answered, move it to a dated entry below and update the GDD and issues it affects.
 
-None right now.
+| #   | Question                          | The conflict                                                                                                                                                                                                                  | Blocks |
+| --- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Q4  | How far can an engaged unit turn? | The GDD says engaged units have 1 MP, "only enough to rotate one facing step". With the new turning rule the first step is free, so 1 MP now buys two steps. Is that intended, or should engaged units turn at most one step? | #5     |
 
 ## Provisional — to confirm
 
@@ -22,7 +24,9 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 
 ## 2026-12-10
 
-- **Facing: units face a hex corner** (Nathan). A unit points at the corner between two adjacent hexsides, giving 6 facings. The facing wedge on the token is the unit's facing arrow. Arcs: front = the 2 hexsides beside the faced corner, flank = the next hexside each way, rear = the 2 opposite hexsides. This replaces the GDD's original "faces one hexside, 3/2/1 arcs". GDD updated in the same pull request. The engine's `Direction` (0–5) currently names hexsides, so the facing type needs redefining as a corner index in issue #5. Turning rules and the cavalry flank bonus proposed in #5 are not decided by this entry.
+- **Facing: units face a hex corner** (Nathan). A unit points at the corner between two adjacent hexsides, giving 6 facings. The facing wedge on the token is the unit's facing arrow. Arcs: front = the 2 hexsides beside the faced corner, flank = the next hexside each way, rear = the 2 opposite hexsides. This replaces the GDD's original "faces one hexside, 3/2/1 arcs". GDD updated in the same pull request. The engine's `Direction` (0–5) currently names hexsides, so the facing type needs redefining as a corner index in issue #5.
+- **Turning** (Nathan, approving issue #5's proposal). Each facing step costs 1 MP, except the first step per unit per turn, which is free. After a move the unit faces its last step's direction unless a turn is added to the order. The GDD's size-based turning cost (Small 0, Medium 0.5, Large 1 MP) is no longer the rule but stays in `src/data/sizes.json` for tuning. GDD updated.
+- **Cavalry flank and rear bonus** (Nathan, approving issue #5's proposal). When cavalry attacks, the arc multipliers are flank ×2.0 and rear ×2.5 (other types keep ×1.5 and ×2.0). Applies to melee and shock, since both use M_arc. GDD updated.
 - **Square grid moves to the backlog** (Nathan). It is for later iteration and experimentation, not part of the MVP. Issue #4 is labeled `backlog`. Engine code does not need a shared hex/square grid interface for now.
 - **GitHub issues are the master ticket list; `docs/BACKLOG.md` is the development priority order** (Nathan). Each ticket's content (story, acceptance criteria, worked examples) lives in its GitHub issue. `docs/BACKLOG.md` says what gets built in what order, through its milestones. Where a draft ticket in the backlog (B-01 to B-14) differs from an issue, the issue wins; the producer keeps the backlog's order in step with the issues.
 
