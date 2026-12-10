@@ -58,55 +58,64 @@
         "type": "infantry",
         "size": "medium",
         "col": 8,
-        "row": 11
+        "row": 11,
+        "facing": 4
       },
       {
         "type": "infantry",
         "size": "medium",
         "col": 9,
-        "row": 11
+        "row": 11,
+        "facing": 4
       },
       {
         "type": "infantry",
         "size": "medium",
         "col": 10,
-        "row": 11
+        "row": 11,
+        "facing": 4
       },
       {
         "type": "infantry",
         "size": "medium",
         "col": 11,
-        "row": 11
+        "row": 11,
+        "facing": 4
       },
       {
         "type": "infantry",
         "size": "small",
         "col": 12,
-        "row": 12
+        "row": 12,
+        "facing": 4
       },
       {
         "type": "archers",
         "size": "medium",
         "col": 9,
-        "row": 12
+        "row": 12,
+        "facing": 4
       },
       {
         "type": "archers",
         "size": "medium",
         "col": 10,
-        "row": 12
+        "row": 12,
+        "facing": 4
       },
       {
         "type": "cavalry",
         "size": "medium",
         "col": 5,
-        "row": 11
+        "row": 11,
+        "facing": 4
       },
       {
         "type": "cavalry",
         "size": "medium",
         "col": 14,
-        "row": 11
+        "row": 11,
+        "facing": 4
       }
     ],
     "B": [
@@ -114,55 +123,64 @@
         "type": "infantry",
         "size": "medium",
         "col": 8,
-        "row": 2
+        "row": 2,
+        "facing": 1
       },
       {
         "type": "infantry",
         "size": "medium",
         "col": 9,
-        "row": 2
+        "row": 2,
+        "facing": 1
       },
       {
         "type": "infantry",
         "size": "medium",
         "col": 10,
-        "row": 2
+        "row": 2,
+        "facing": 1
       },
       {
         "type": "infantry",
         "size": "medium",
         "col": 11,
-        "row": 2
+        "row": 2,
+        "facing": 1
       },
       {
         "type": "infantry",
         "size": "small",
         "col": 12,
-        "row": 1
+        "row": 1,
+        "facing": 1
       },
       {
         "type": "archers",
         "size": "medium",
         "col": 9,
-        "row": 1
+        "row": 1,
+        "facing": 1
       },
       {
         "type": "archers",
         "size": "medium",
         "col": 10,
-        "row": 1
+        "row": 1,
+        "facing": 1
       },
       {
         "type": "cavalry",
         "size": "medium",
         "col": 5,
-        "row": 2
+        "row": 2,
+        "facing": 1
       },
       {
         "type": "cavalry",
         "size": "medium",
         "col": 14,
-        "row": 2
+        "row": 2,
+        "facing": 1
       }
     ]
   }

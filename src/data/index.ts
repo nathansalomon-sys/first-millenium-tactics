@@ -29,3 +29,17 @@ export function moraleMultiplier(morale: number): number {
   const { base, perMoralePoint } = rules.damage.moraleMultiplier;
   return base + morale * perMoralePoint;
 }
+
+export type Arc = 'front' | 'flank' | 'rear';
+
+/** Damage multiplier for an attack landing in `arc`. Cavalry has its own, bigger flank and rear bonus. */
+export function arcMultiplier(attacker: UnitType, arc: Arc): number {
+  const table =
+    attacker === 'cavalry' ? rules.damage.cavalryArcMultiplier : rules.damage.arcMultiplier;
+  return table[arc];
+}
+
+/** Movement points per turn: the type's MP plus the size modifier. */
+export function unitMp(type: UnitType, size: UnitSize): number {
+  return units[type].mp + sizes[size].mpModifier;
+}

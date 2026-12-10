@@ -15,8 +15,8 @@ function tinyMap(overrides: Partial<MapFile> = {}): MapFile {
     elevation: ['0000', '0000', '0000'],
     zones: ['A..B', 'A..B', 'A..B'],
     defaultArmy: {
-      A: [{ type: 'infantry', size: 'medium', col: 0, row: 1 }],
-      B: [{ type: 'infantry', size: 'medium', col: 3, row: 1 }],
+      A: [{ type: 'infantry', size: 'medium', col: 0, row: 1, facing: 1 }],
+      B: [{ type: 'infantry', size: 'medium', col: 3, row: 1, facing: 1 }],
     },
     ...overrides,
   };
@@ -114,8 +114,9 @@ describe('loadMap: rejections', () => {
           size: 'small',
           col,
           row: 0,
+          facing: 1,
         })),
-        B: [{ type: 'infantry', size: 'small', col: 0, row: 2 }],
+        B: [{ type: 'infantry', size: 'small', col: 0, row: 2, facing: 1 }],
       },
     });
     expectRejected(big, /11 units, over the 10-unit limit/);
@@ -123,7 +124,7 @@ describe('loadMap: rejections', () => {
 
   it('a starting unit outside its deployment zone', () => {
     const file = tinyMap();
-    file.defaultArmy.A = [{ type: 'infantry', size: 'medium', col: 1, row: 1 }];
+    file.defaultArmy.A = [{ type: 'infantry', size: 'medium', col: 1, row: 1, facing: 1 }];
     expectRejected(file, /outside its deployment zone/);
   });
 
@@ -132,23 +133,29 @@ describe('loadMap: rejections', () => {
     // hex just outside the zone too.
     expectRejected(tinyMap({ terrain: ['....', '~...', '....'] }), /impassable river/);
     const file = tinyMap({ terrain: ['....', '.~..', '....'] });
-    file.defaultArmy.A = [{ type: 'infantry', size: 'medium', col: 1, row: 1 }];
+    file.defaultArmy.A = [{ type: 'infantry', size: 'medium', col: 1, row: 1, facing: 1 }];
     expectRejected(file, /impassable river/);
+  });
+
+  it('a starting facing outside 0 to 5', () => {
+    const file = tinyMap();
+    file.defaultArmy.A = [{ type: 'infantry', size: 'medium', col: 0, row: 1, facing: 6 }];
+    expectRejected(file, /facing "6"/);
   });
 
   it('a starting unit off the map, of unknown type, or sharing a hex', () => {
     const off = tinyMap();
-    off.defaultArmy.A = [{ type: 'infantry', size: 'medium', col: 0, row: 5 }];
+    off.defaultArmy.A = [{ type: 'infantry', size: 'medium', col: 0, row: 5, facing: 1 }];
     expectRejected(off, /off the map/);
 
     const unknown = tinyMap();
-    unknown.defaultArmy.A = [{ type: 'elephant', size: 'medium', col: 0, row: 1 }];
+    unknown.defaultArmy.A = [{ type: 'elephant', size: 'medium', col: 0, row: 1, facing: 1 }];
     expectRejected(unknown, /unknown type "elephant"/);
 
     const stacked = tinyMap();
     stacked.defaultArmy.A = [
-      { type: 'infantry', size: 'medium', col: 0, row: 1 },
-      { type: 'archers', size: 'medium', col: 0, row: 1 },
+      { type: 'infantry', size: 'medium', col: 0, row: 1, facing: 1 },
+      { type: 'archers', size: 'medium', col: 0, row: 1, facing: 1 },
     ];
     expectRejected(stacked, /two starting units/);
   });

@@ -13,7 +13,7 @@ export interface Hex {
   readonly r: number;
 }
 
-/** A hexside / facing, 0–5, going clockwise from East on a pointy-top grid. */
+/** A hexside direction, 0–5, going clockwise from East on a pointy-top grid. Unit facing is a corner: see facing.ts. */
 export type Direction = 0 | 1 | 2 | 3 | 4 | 5;
 
 export const DIRECTIONS: readonly Direction[] = [0, 1, 2, 3, 4, 5];
