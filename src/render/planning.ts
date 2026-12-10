@@ -113,6 +113,13 @@ export function plannedFacing(state: MatchState, plan: Plan, unit: Unit): Facing
   const order = plan.orders[unit.id];
   if (order === undefined) return unit.facing;
   if (order.kind === 'hold') return order.facing ?? unit.facing;
-  const check = checkMove(state, unit, order.path, order.facing);
+  if (order.kind === 'volley' && (order.path === undefined || order.path.length < 2))
+    return unit.facing;
+  const check = checkMove(
+    state,
+    unit,
+    order.path ?? [],
+    order.kind === 'move' ? order.facing : undefined,
+  );
   return check.ok ? check.facing : unit.facing;
 }

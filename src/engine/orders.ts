@@ -3,14 +3,16 @@
  * engine checks (GDD → Turn structure → Orders). The client, the AI and later
  * the server all give orders this way.
  *
- * This covers Move and Hold (with an optional melee target). Volley arrives
- * with volleys, Disengage with morale and engagement.
+ * This covers Move, Hold (with an optional melee target) and Volley.
+ * Disengage arrives with morale and engagement.
  */
 import type { Facing } from './facing';
 import { turnCost, turnSteps } from './facing';
 import type { Hex } from './hex';
 import type { PlayerId } from './map';
+import { rules, units } from '../data';
 import { checkMove, isEngaged, mpThisTurn } from './range';
+import { volleyProblem } from './sight';
 import type { MatchState, Unit } from './unit';
 
 export interface MoveOrder {
@@ -35,7 +37,20 @@ export interface HoldOrder {
   readonly target?: string;
 }
 
-export type Order = MoveOrder | HoldOrder;
+/**
+ * Archers shoot at a hex 2–4 hexes away (+1 from higher ground) in line of
+ * sight, after moving at most 1 hex. The volley hits whatever unit is in that
+ * hex when it lands (decided 2026-12-10).
+ */
+export interface VolleyOrder {
+  readonly kind: 'volley';
+  readonly unitId: string;
+  readonly target: Hex;
+  /** Optional step first: the unit's hex and at most one more. */
+  readonly path?: readonly Hex[];
+}
+
+export type Order = MoveOrder | HoldOrder | VolleyOrder;
 
 export interface InvalidOrder {
   readonly order: Order;
@@ -70,6 +85,19 @@ export function orderProblem(state: MatchState, player: PlayerId, order: Order):
       const cost = turnCost(turnSteps(unit.facing, order.facing), isEngaged(state, unit));
       const mp = mpThisTurn(state, unit);
       return cost > mp ? `Turning there costs ${cost} MP; the unit has ${mp}` : null;
+    }
+    case 'volley': {
+      if (units[unit.type].volley === null) return `${units[unit.type].name} cannot shoot`;
+      if (unit.ammo < rules.volley.ammoPerVolley) return 'No ammo left';
+      let from = unit.position;
+      if (order.path !== undefined && order.path.length > 1) {
+        if (order.path.length - 1 > rules.volley.maxHexesMovedBeforeVolley)
+          return `Archers can move at most ${rules.volley.maxHexesMovedBeforeVolley} hex before shooting`;
+        const check = checkMove(state, unit, order.path);
+        if (!check.ok) return check.reason;
+        from = order.path[order.path.length - 1]!;
+      }
+      return volleyProblem(state, unit, from, order.target);
     }
   }
 }
