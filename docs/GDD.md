@@ -123,7 +123,7 @@ Both players give orders at the same time, then the engine resolves everything i
 
 - **Move:** a path, plus an optional turn at the end (see Turning). Without one, the unit faces the way it last stepped. Moving into an enemy-adjacent hex ends movement. If the unit moved far enough, this counts as a charge (see Shock).
 - **Hold:** stay in place; rotating is allowed. Optionally pick a melee target: an enemy to fight if it is next to the unit and in its front arc.
-- **Volley (archers only):** shoot a target hex in range and line of sight. Allowed after moving at most 1 hex; range and sight are measured from where the archers end up. The volley hits whatever unit is in the hex when it lands, after movement, so a unit that steps out dodges it and one that steps in takes it. An empty hex is a miss, and the ammo is spent either way. If a blocked step leaves the hex out of range or sight, the volley is not shot.
+- **Volley (archers only):** shoot a target hex in range and line of sight. Allowed after moving at most 1 hex; range and sight are measured from where the archers end up. The volley hits whatever unit is in the hex when it lands, after movement, friend or foe, so a unit that steps out dodges it and one that steps in takes it. An empty hex is a miss, and the ammo is spent either way. If a blocked step leaves the hex out of range or sight, the volley is not shot.
 - **Disengage (engaged units only):** step 1 hex away from the enemy, at a morale cost.
 
 Units without a new order when the turn timer expires repeat their last order. Engaged units stay engaged.

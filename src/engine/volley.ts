@@ -6,8 +6,8 @@
  * out of range or sight (say a blocked step left it too far), the volley is
  * not shot and keeps its ammo. Otherwise it costs 1 ammo and hits whatever
  * unit is in the target hex when it lands (decided 2026-12-10), or misses an
- * empty hex. Whether a friendly unit there is hit is set by
- * `rules.volley.hitsFriendlyUnits`.
+ * empty hex. Friendly units in the hex are hit too (decided 2026-12-10;
+ * `rules.volley.hitsFriendlyUnits`).
  *
  * All volleys are computed from the state after movement and applied
  * together. Spread rolls are drawn in shooter-id order.

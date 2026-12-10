@@ -80,6 +80,12 @@ describe('volley phase (GDD → Resolution phases → 3)', () => {
     expect(volleyEvent(swapped.events)).toMatchObject({ targetId: 'B2' });
   });
 
+  it('hits a friendly unit that ends up in the hex (decided 2026-12-10)', () => {
+    const friend = createUnit('A2', 'A', 'infantry', 'medium', at(5, 1), EAST);
+    const { events } = resolveTurn(match(lane(), [archers(2), friend]), [volley(5)], []);
+    expect(volleyEvent(events)).toMatchObject({ targetId: 'A2' });
+  });
+
   it('misses an empty hex, and the ammo is still spent', () => {
     const out: Order = { kind: 'move', unitId: 'B1', path: [at(5, 1), at(6, 1)] };
     const { state, events } = resolveTurn(
