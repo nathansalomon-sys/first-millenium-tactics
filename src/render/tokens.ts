@@ -137,3 +137,20 @@ function drawTypeSymbol(
       break;
   }
 }
+
+/** A small check mark at the token's top-right: this unit has an order this turn. */
+export function drawOrderBadge(g: Phaser.GameObjects.Graphics, c: Point, size: number): void {
+  const x = c.x + size * 0.48;
+  const y = c.y - size * 0.48;
+  const r = size * 0.2;
+  g.fillStyle(0xffd54a, 1);
+  g.lineStyle(size * 0.04, 0x1b1b1b, 1);
+  g.fillCircle(x, y, r);
+  g.strokeCircle(x, y, r);
+  g.lineStyle(size * 0.06, 0x1b1b1b, 1);
+  g.beginPath();
+  g.moveTo(x - r * 0.5, y);
+  g.lineTo(x - r * 0.1, y + r * 0.4);
+  g.lineTo(x + r * 0.55, y - r * 0.4);
+  g.strokePath();
+}
