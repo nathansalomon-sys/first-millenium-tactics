@@ -1,0 +1,204 @@
+/**
+ * Where a unit can move this turn, and whether a given path is a legal move.
+ * GDD → Board & terrain (move costs), Units → Turning, Turn structure → Move,
+ * Morale, engagement → Engagement.
+ *
+ * Rules applied:
+ * - MP per turn from the unit's type and size; engaged units have
+ *   `rules.engagement.engagedMp` and no free turning step.
+ * - Terrain and uphill costs from movement.ts.
+ * - A unit cannot enter or pass through a hex holding any other unit.
+ * - Entering a hex next to an enemy ends the move.
+ * - The unit turns to face each step it takes (the corner nearer its old
+ *   facing); each facing step costs MP as in facing.ts, the first one each
+ *   turn free.
+ */
+import { rules } from '../data';
+import { type Facing, arcOf, facingAfterStep, turnCost, turnSteps } from './facing';
+import { type Hex, directionTo, hexEquals, hexKey, neighbors } from './hex';
+import { stepCost } from './movement';
+import { type MatchState, type Unit, mpOf, unitAt } from './unit';
+
+/** Enemies of `unit` standing next to hex `h`. */
+export function adjacentEnemies(state: MatchState, unit: Unit, h: Hex): Unit[] {
+  return neighbors(h)
+    .map((n) => unitAt(state, n))
+    .filter((u): u is Unit => u !== undefined && u.owner !== unit.owner && u.status === 'steady');
+}
+
+/**
+ * Engaged: next to an enemy, and either unit has the other in its front arc.
+ * (Units that fought in melee this turn also count as engaged; that part
+ * arrives with combat.)
+ */
+export function isEngaged(state: MatchState, unit: Unit): boolean {
+  return adjacentEnemies(state, unit, unit.position).some(
+    (enemy) =>
+      arcOf(unit.position, unit.facing, enemy.position) === 'front' ||
+      arcOf(enemy.position, enemy.facing, unit.position) === 'front',
+  );
+}
+
+/** MP the unit has this turn. */
+export function mpThisTurn(state: MatchState, unit: Unit): number {
+  return isEngaged(state, unit) ? rules.engagement.engagedMp : mpOf(unit);
+}
+
+export interface Reach {
+  readonly hex: Hex;
+  /** MP spent to get there, terrain and turning included. */
+  readonly cost: number;
+  /** Hexes from the unit's position to `hex`, both included. */
+  readonly path: readonly Hex[];
+  /** Facing on arrival (it faces its last step). */
+  readonly facing: Facing;
+  /** True if it ends next to an enemy, which stops the move there. */
+  readonly contact: boolean;
+}
+
+interface Search {
+  hex: Hex;
+  facing: Facing;
+  turned: boolean;
+  cost: number;
+  path: Hex[];
+  order: number;
+}
+
+/**
+ * Every hex the unit can reach this turn, with the cheapest way to get there.
+ * The unit's own hex is not included. Ties are broken the same way every run.
+ */
+export function movementRange(state: MatchState, unit: Unit): Map<string, Reach> {
+  const mp = mpThisTurn(state, unit);
+  const engaged = isEngaged(state, unit);
+  const result = new Map<string, Reach>();
+  const best = new Map<string, number>();
+  const stateKey = (s: Pick<Search, 'hex' | 'facing' | 'turned'>): string =>
+    `${hexKey(s.hex)}|${s.facing}|${s.turned ? 1 : 0}`;
+
+  let order = 0;
+  const open: Search[] = [
+    {
+      hex: unit.position,
+      facing: unit.facing,
+      turned: false,
+      cost: 0,
+      path: [unit.position],
+      order: order++,
+    },
+  ];
+  best.set(stateKey(open[0]!), 0);
+
+  while (open.length > 0) {
+    open.sort((a, b) => a.cost - b.cost || a.order - b.order);
+    const current = open.shift()!;
+    if (current.cost > (best.get(stateKey(current)) ?? Infinity)) continue;
+
+    const isStart = hexEquals(current.hex, unit.position);
+    if (!isStart) {
+      const key = hexKey(current.hex);
+      const contact = adjacentEnemies(state, unit, current.hex).length > 0;
+      if (!result.has(key)) {
+        result.set(key, {
+          hex: current.hex,
+          cost: current.cost,
+          path: current.path,
+          facing: current.facing,
+          contact,
+        });
+      }
+      if (contact) continue; // Moving next to an enemy ends the move.
+    }
+
+    for (const next of neighbors(current.hex)) {
+      const step = stepInto(state, unit, current, next, engaged);
+      if (step === null || current.cost + step.cost > mp) continue;
+      const candidate: Search = {
+        hex: next,
+        facing: step.facing,
+        turned: current.turned || step.turned,
+        cost: current.cost + step.cost,
+        path: [...current.path, next],
+        order: order++,
+      };
+      const key = stateKey(candidate);
+      if (candidate.cost < (best.get(key) ?? Infinity)) {
+        best.set(key, candidate.cost);
+        open.push(candidate);
+      }
+    }
+  }
+  return result;
+}
+
+/** Cost and new facing of one step, or null if the hex cannot be entered. */
+function stepInto(
+  state: MatchState,
+  unit: Unit,
+  from: { hex: Hex; facing: Facing; turned: boolean },
+  to: Hex,
+  engaged: boolean,
+): { cost: number; facing: Facing; turned: boolean } | null {
+  const side = directionTo(from.hex, to);
+  if (side === null) return null;
+  const terrainCost = stepCost(state.map, from.hex, to, unit.type);
+  if (terrainCost === null) return null;
+  const occupant = unitAt(state, to);
+  if (occupant !== undefined && occupant.id !== unit.id) return null;
+  const facing = facingAfterStep(from.facing, side);
+  const steps = turnSteps(from.facing, facing);
+  return {
+    cost: terrainCost + turnCost(steps, engaged, from.turned),
+    facing,
+    turned: steps > 0,
+  };
+}
+
+export type MoveCheck =
+  | { readonly ok: true; readonly cost: number; readonly facing: Facing; readonly contact: boolean }
+  | { readonly ok: false; readonly reason: string };
+
+/**
+ * Checks a Move: a path from the unit's hex, plus an optional final facing.
+ * Returns the MP it costs and where the unit ends up facing, or why it is not
+ * legal.
+ */
+export function checkMove(
+  state: MatchState,
+  unit: Unit,
+  path: readonly Hex[],
+  finalFacing?: Facing,
+): MoveCheck {
+  if (path.length === 0 || !hexEquals(path[0]!, unit.position)) {
+    return { ok: false, reason: 'The path must start at the unit' };
+  }
+  const engaged = isEngaged(state, unit);
+  const mp = mpThisTurn(state, unit);
+  let at = { hex: unit.position, facing: unit.facing, turned: false };
+  let cost = 0;
+  let contact = false;
+
+  for (let i = 1; i < path.length; i++) {
+    const to = path[i]!;
+    if (contact) return { ok: false, reason: 'The move must end where it first meets an enemy' };
+    if (directionTo(at.hex, to) === null)
+      return { ok: false, reason: `Step ${i} is not to a neighboring hex` };
+    if (unitAt(state, to) !== undefined)
+      return { ok: false, reason: `Step ${i} enters an occupied hex` };
+    const step = stepInto(state, unit, at, to, engaged);
+    if (step === null)
+      return { ok: false, reason: `Step ${i} enters impassable ground or leaves the map` };
+    cost += step.cost;
+    at = { hex: to, facing: step.facing, turned: at.turned || step.turned };
+    contact = adjacentEnemies(state, unit, to).length > 0;
+  }
+
+  let facing = at.facing;
+  if (finalFacing !== undefined && finalFacing !== facing) {
+    cost += turnCost(turnSteps(facing, finalFacing), engaged, at.turned);
+    facing = finalFacing;
+  }
+  if (cost > mp) return { ok: false, reason: `The move costs ${cost} MP; the unit has ${mp}` };
+  return { ok: true, cost, facing, contact };
+}
