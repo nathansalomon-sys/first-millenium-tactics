@@ -1,6 +1,8 @@
 /**
- * The battlefield: draws a loaded map (terrain, elevation), fits it on screen,
- * and lets the player zoom, pan and tap a hex to inspect it.
+ * The battlefield: draws a loaded map (terrain, elevation) and the units, fits
+ * it on screen, lets the player zoom, pan and tap, and shows the orders being
+ * planned (reachable hexes, path arrows, final facings). What each tap does
+ * is decided in planning.ts.
  *
  * Gestures: one finger (or mouse) drags to pan, two fingers pinch to zoom,
  * the mouse wheel zooms toward the cursor, and a tap that did not move selects
@@ -9,16 +11,19 @@
 import Phaser from 'phaser';
 import riverCrossing from '../data/maps/river-crossing.json';
 import { arcOfSide } from '../engine/facing';
-import {
-  DIRECTIONS,
-  type Hex,
-  axialToOffset,
-  hexEquals,
-  neighbor,
-  offsetToAxial,
-} from '../engine/hex';
+import { DIRECTIONS, type Hex, axialToOffset, neighbor, offsetToAxial } from '../engine/hex';
 import { type GameMap, type MapFile, cellAt, isOnMap, loadMap } from '../engine/map';
-import { type MatchState, type Unit, createMatch, unitAt } from '../engine/unit';
+import { type MatchState, createMatch, unitAt } from '../engine/unit';
+import {
+  type Plan,
+  clearOrder,
+  confirm,
+  newPlan,
+  plannedFacing,
+  selectedRange,
+  selectedUnit,
+  tap,
+} from './planning';
 import {
   type Point,
   type Size,
@@ -32,7 +37,7 @@ import {
 } from './layout';
 import { px } from './screen';
 import { BOARD, UI, drawTerrainSymbol, hexFill } from './theme';
-import { ARC_TINT, drawToken } from './tokens';
+import { ARC_TINT, OWNER_STYLE, drawOrderBadge, drawToken, facingAngle } from './tokens';
 
 /** Hex radius in world pixels. The camera zoom scales it to the screen. */
 const HEX_SIZE = 48;
@@ -46,6 +51,19 @@ const MAX_HEX_ON_SCREEN = px(50);
 const DRAG_THRESHOLD = px(8);
 
 export const HEX_SELECTED = 'hex-selected';
+/** Board → HUD: the plan changed. Payload: PlanStatus. */
+export const PLAN_CHANGED = 'plan-changed';
+/** HUD → board: clear the selected unit's order. */
+export const CLEAR_ORDER = 'clear-order';
+/** HUD → board: the player confirms their orders. */
+export const CONFIRM_ORDERS = 'confirm-orders';
+
+export interface PlanStatus {
+  readonly ordered: number;
+  readonly units: number;
+  readonly selectedHasOrder: boolean;
+  readonly confirmed: boolean;
+}
 
 export class BoardScene extends Phaser.Scene {
   private map!: GameMap;
@@ -53,7 +71,10 @@ export class BoardScene extends Phaser.Scene {
   private board!: Size;
   private highlight!: Phaser.GameObjects.Graphics;
   private tokens!: Phaser.GameObjects.Graphics;
-  private selectedUnit: Unit | null = null;
+  private orderLayer!: Phaser.GameObjects.Graphics;
+  private facingLayer!: Phaser.GameObjects.Graphics;
+  /** Until pass-and-play arrives, Blue (player A) plans and Red stands still. */
+  private plan: Plan = newPlan('A');
 
   private zoom = 1;
   private center: Point = { x: 0, y: 0 };
@@ -79,7 +100,9 @@ export class BoardScene extends Phaser.Scene {
 
     this.drawMap();
     this.highlight = this.add.graphics();
+    this.orderLayer = this.add.graphics();
     this.tokens = this.add.graphics();
+    this.facingLayer = this.add.graphics();
     this.drawUnits();
 
     this.input.addPointer(1);
@@ -91,11 +114,16 @@ export class BoardScene extends Phaser.Scene {
 
     this.layout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
+    this.game.events.on(CLEAR_ORDER, this.onClearOrder, this);
+    this.game.events.on(CONFIRM_ORDERS, this.onConfirm, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
+      this.game.events.off(CLEAR_ORDER, this.onClearOrder, this);
+      this.game.events.off(CONFIRM_ORDERS, this.onConfirm, this);
     });
 
     this.scene.launch('hud', { mapName: this.map.name });
+    this.time.delayedCall(0, () => this.emitPlan());
   }
 
   // -------------------------------------------------------------------------
@@ -133,45 +161,144 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
+  private hexPoint(h: Hex): Point {
+    const { col, row } = axialToOffset(h);
+    return cellCenter(col, row, HEX_SIZE);
+  }
+
   private drawUnits(): void {
     this.tokens.clear();
+    const selected = selectedUnit(this.match, this.plan);
     for (const unit of this.match.units) {
-      const { col, row } = axialToOffset(unit.position);
-      const selected = this.selectedUnit !== null && this.selectedUnit.id === unit.id;
-      drawToken(this.tokens, unit, cellCenter(col, row, HEX_SIZE), HEX_SIZE, selected);
+      const c = this.hexPoint(unit.position);
+      drawToken(this.tokens, unit, c, HEX_SIZE, selected?.id === unit.id);
+      if (this.plan.orders[unit.id] !== undefined) drawOrderBadge(this.tokens, c, HEX_SIZE);
     }
   }
 
-  /** Tapping a unit selects it and shows its arcs; tapping ground inspects the hex. */
-  private select(hex: Hex | null): void {
-    this.highlight.clear();
-    const unit = hex === null ? undefined : unitAt(this.match, hex);
-    this.selectedUnit = unit ?? null;
-    this.drawUnits();
+  /** Path arrows for Move orders, and ghost wedges for the facing each unit will end on. */
+  private drawOrders(): void {
+    const g = this.orderLayer;
+    g.clear();
+    const ghosts = this.facingLayer;
+    ghosts.clear();
+    for (const unit of this.match.units) {
+      const order = this.plan.orders[unit.id];
+      if (order === undefined) continue;
+      const style = OWNER_STYLE[unit.owner];
+      let end = unit.position;
+      if (order.kind === 'move') {
+        const points = order.path.map((h) => this.hexPoint(h));
+        g.lineStyle(HEX_SIZE * 0.2, 0x1b1b1b, 0.55);
+        strokePolyline(g, points);
+        g.lineStyle(HEX_SIZE * 0.12, style.edge, 1);
+        strokePolyline(g, points);
+        end = order.path[order.path.length - 1]!;
+        g.fillStyle(style.fill, 0.9);
+        g.lineStyle(HEX_SIZE * 0.05, style.edge, 1);
+        g.fillCircle(this.hexPoint(end).x, this.hexPoint(end).y, HEX_SIZE * 0.22);
+        g.strokeCircle(this.hexPoint(end).x, this.hexPoint(end).y, HEX_SIZE * 0.22);
+      }
+      // Ghost wedge: where the unit will face at the end of its order.
+      const c = this.hexPoint(end);
+      const a = facingAngle(plannedFacing(this.match, this.plan, unit));
+      const tip = {
+        x: c.x + Math.cos(a) * HEX_SIZE * 0.92,
+        y: c.y + Math.sin(a) * HEX_SIZE * 0.92,
+      };
+      const base = HEX_SIZE * 0.6;
+      // Drawn above the tokens so it shows over the unit's current wedge.
+      ghosts.fillStyle(BOARD.highlight, 1);
+      ghosts.lineStyle(HEX_SIZE * 0.04, 0x1b1b1b, 0.9);
+      ghosts.fillTriangle(
+        tip.x,
+        tip.y,
+        c.x + Math.cos(a - 0.45) * base,
+        c.y + Math.sin(a - 0.45) * base,
+        c.x + Math.cos(a + 0.45) * base,
+        c.y + Math.sin(a + 0.45) * base,
+      );
+      ghosts.strokeTriangle(
+        tip.x,
+        tip.y,
+        c.x + Math.cos(a - 0.45) * base,
+        c.y + Math.sin(a - 0.45) * base,
+        c.x + Math.cos(a + 0.45) * base,
+        c.y + Math.sin(a + 0.45) * base,
+      );
+    }
+  }
+
+  /** Selection overlay: reachable hexes for your unit, arcs for an enemy, a ring for ground. */
+  private drawSelection(tappedHex: Hex | null): void {
+    const g = this.highlight;
+    g.clear();
+    const unit = selectedUnit(this.match, this.plan);
+    if (unit !== null) {
+      const range = selectedRange(this.match, this.plan);
+      if (range.size > 0) {
+        for (const reach of range.values()) {
+          g.fillStyle(reach.contact ? 0xffb74d : 0xffffff, reach.contact ? 0.5 : 0.38);
+          tracePolygon(g, hexCorners(this.hexPoint(reach.hex), HEX_SIZE * 0.96));
+          g.fillPath();
+        }
+      } else {
+        for (const side of DIRECTIONS) {
+          const n = neighbor(unit.position, side);
+          if (!isOnMap(this.map, n)) continue;
+          g.fillStyle(ARC_TINT[arcOfSide(unit.facing, side)], 0.45);
+          tracePolygon(g, hexCorners(this.hexPoint(n), HEX_SIZE));
+          g.fillPath();
+        }
+      }
+    } else if (tappedHex !== null) {
+      g.lineStyle(HEX_SIZE * 0.12, BOARD.highlight, 1);
+      tracePolygon(g, hexCorners(this.hexPoint(tappedHex), HEX_SIZE * 0.94));
+      g.strokePath();
+    }
+  }
+
+  private onTap(hex: Hex | null): void {
+    this.plan = tap(this.match, this.plan, hex);
+    this.redraw(hex);
     if (hex === null) {
       this.game.events.emit(HEX_SELECTED, null);
-      return;
-    }
-    const cell = cellAt(this.map, hex)!;
-    const { col, row } = axialToOffset(hex);
-
-    if (unit !== undefined) {
-      // Tint the six neighbors by the arc they fall in: front, flank, rear.
-      for (const side of DIRECTIONS) {
-        const n = neighbor(hex, side);
-        if (!isOnMap(this.map, n)) continue;
-        const o = axialToOffset(n);
-        this.highlight.fillStyle(ARC_TINT[arcOfSide(unit.facing, side)], 0.45);
-        tracePolygon(this.highlight, hexCorners(cellCenter(o.col, o.row, HEX_SIZE), HEX_SIZE));
-        this.highlight.fillPath();
-      }
     } else {
-      const corners = hexCorners(cellCenter(col, row, HEX_SIZE), HEX_SIZE * 0.94);
-      this.highlight.lineStyle(HEX_SIZE * 0.12, BOARD.highlight, 1);
-      tracePolygon(this.highlight, corners);
-      this.highlight.strokePath();
+      const { col, row } = axialToOffset(hex);
+      const cell = cellAt(this.map, hex)!;
+      const unit = unitAt(this.match, hex) ?? null;
+      this.game.events.emit(HEX_SELECTED, { hex, col, row, cell, unit });
     }
-    this.game.events.emit(HEX_SELECTED, { hex, col, row, cell, unit: unit ?? null });
+  }
+
+  private redraw(tappedHex: Hex | null = null): void {
+    this.drawSelection(tappedHex);
+    this.drawOrders();
+    this.drawUnits();
+    this.emitPlan();
+  }
+
+  private emitPlan(): void {
+    const own = this.match.units.filter((u) => u.owner === this.plan.player);
+    const selected = selectedUnit(this.match, this.plan);
+    const status: PlanStatus = {
+      ordered: own.filter((u) => this.plan.orders[u.id] !== undefined).length,
+      units: own.length,
+      selectedHasOrder: selected !== null && this.plan.orders[selected.id] !== undefined,
+      confirmed: this.plan.confirmed,
+    };
+    this.game.events.emit(PLAN_CHANGED, status);
+  }
+
+  private onClearOrder(): void {
+    if (this.plan.selected === null || this.plan.confirmed) return;
+    this.plan = clearOrder(this.plan, this.plan.selected);
+    this.redraw();
+  }
+
+  private onConfirm(): void {
+    this.plan = confirm(this.plan);
+    this.redraw();
   }
 
   // -------------------------------------------------------------------------
@@ -236,6 +363,8 @@ export class BoardScene extends Phaser.Scene {
   private onDown(pointer: Phaser.Input.Pointer): void {
     const p = this.screenPoint(pointer);
     if (p.y < 0) return; // Touches on the HUD bar are not board gestures.
+    // Touches on a HUD button belong to the button, not the board.
+    if (this.scene.get('hud').input.hitTestPointer(pointer).length > 0) return;
     this.down.set(pointer.id, p);
     if (this.down.size === 1) {
       this.dragStart = p;
@@ -289,7 +418,7 @@ export class BoardScene extends Phaser.Scene {
     if (wasTap) {
       const world = this.toWorld(p);
       const cell = cellAtPoint(world, this.map.width, this.map.height, HEX_SIZE);
-      this.select(cell === null ? null : offsetToAxial(cell));
+      this.onTap(cell === null ? null : offsetToAxial(cell));
     }
   }
 
@@ -304,6 +433,12 @@ function tracePolygon(g: Phaser.GameObjects.Graphics, points: Point[]): void {
   g.beginPath();
   points.forEach((pt, i) => (i === 0 ? g.moveTo(pt.x, pt.y) : g.lineTo(pt.x, pt.y)));
   g.closePath();
+}
+
+function strokePolyline(g: Phaser.GameObjects.Graphics, points: Point[]): void {
+  g.beginPath();
+  points.forEach((pt, i) => (i === 0 ? g.moveTo(pt.x, pt.y) : g.lineTo(pt.x, pt.y)));
+  g.strokePath();
 }
 
 function distance(a: Point, b: Point): number {
