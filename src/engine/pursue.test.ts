@@ -60,6 +60,21 @@ describe('Pursue order', () => {
     expect(unitById(state, 'A1').position).toEqual(at(7, 1));
   });
 
+  it('a pursuer already next to its target stays put and fights: no sidestep, no charge', () => {
+    // B1 (Red) is cornered at (0,1) by A2 in front and Blue units above and below it.
+    const s = match(lane(), [
+      inf('A2', 1, 1, WEST),
+      inf('A3', 0, 0),
+      inf('A4', 0, 2),
+      routing(inf('B1', 0, 1, WEST)),
+    ]);
+    const { state, events } = resolveTurn(s, [pursue('A2', 'B1')], []);
+    expect(unitById(state, 'B1').position).toEqual(at(0, 1));
+    expect(unitById(state, 'A2').position).toEqual(at(1, 1));
+    expect(of(events, 'shock', 'A2')).toHaveLength(0);
+    expect(of(events, 'melee', 'A2')).toContainEqual(expect.objectContaining({ targetId: 'B1' }));
+  });
+
   it('a unit engaged with a steady enemy cannot pursue', () => {
     const s = match(lane(), [
       inf('A1', 4),

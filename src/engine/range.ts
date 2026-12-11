@@ -274,6 +274,8 @@ export function checkMove(
  * take a single step toward it (or is engaged).
  */
 export function pursuitPath(state: MatchState, unit: Unit, target: Unit): Hex[] | null {
+  // Already next to the target: the cheapest hex is its own, so it stays and fights (QA B1).
+  if (neighbors(target.position).some((h) => hexEquals(h, unit.position))) return null;
   const all = reachable(state, unit, Infinity);
   let best: { reach: Reach; rear: boolean; key: string } | null = null;
   for (const h of neighbors(target.position)) {
