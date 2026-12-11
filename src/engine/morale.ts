@@ -74,6 +74,9 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
       fought.add(e.unitId);
       fought.add(e.targetId);
     }
+    // Only enemy attackers shake a unit's flank or rear (GDD → Morale); a friendly
+    // volley landing in its own side's hex still hurts, but costs no morale.
+    if (byId.get(e.unitId)?.owner === byId.get(e.targetId)?.owner) continue;
     const arcs = worstArc.get(e.targetId) ?? new Map<string, Arc>();
     const before = arcs.get(e.unitId);
     if (before === undefined || ARC_RANK[e.arc] > ARC_RANK[before]) arcs.set(e.unitId, e.arc);

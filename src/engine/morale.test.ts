@@ -113,6 +113,20 @@ describe('morale events (GDD → Morale events)', () => {
     ).toBe(70 - 5 - 5 - 10);
   });
 
+  it("a friendly volley that lands in a friend's flank or rear costs no morale (only enemies count)", () => {
+    const volley: TurnEvent = {
+      kind: 'volley',
+      unitId: 'A2',
+      target: at(4, 1),
+      targetId: 'A1',
+      arc: 'rear',
+      amount: 1,
+    };
+    expect(moraleOf([inf('A1', 4), inf('A2', 1), inf('B1', 5)], [volley]).get('A1').morale).toBe(
+      70,
+    );
+  });
+
   it('one attacker hitting twice in a turn (shock, then melee) counts once, at its worst arc', () => {
     const shock: TurnEvent = {
       kind: 'shock',
