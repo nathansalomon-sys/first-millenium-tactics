@@ -96,6 +96,15 @@ export function drawToken(
   const y0 = c.y + r * 0.38;
   bar(g, x0, y0, w, h, unit.endurance / 100, 0xf2c14e);
   bar(g, x0, y0 + h * 1.35, w, h, unit.hp / sizes[unit.size].hp, 0x7bd389);
+
+  // Routing: the token is greyed out and ringed in white, so a broken unit
+  // reads at a glance (it takes no orders).
+  if (unit.status === 'routing') {
+    g.fillStyle(0x1b1b1b, 0.45);
+    g.fillCircle(c.x, c.y, r * 1.02);
+    g.lineStyle(size * 0.08, 0xffffff, 0.95);
+    g.strokeCircle(c.x, c.y, r * 1.15);
+  }
 }
 
 function bar(

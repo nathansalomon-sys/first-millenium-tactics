@@ -25,7 +25,7 @@ import { type Order, orderProblem } from '../engine/orders';
 import {
   type Reach,
   checkMove,
-  adjacentEnemies,
+  enemiesAround,
   disengageHexes,
   movementRange,
 } from '../engine/range';
@@ -254,7 +254,7 @@ function moveTo(plan: Plan, unit: Unit, reach: Reach): Plan {
 
 /** Adjacent enemies in the unit's front arc: the ones it can be told to fight. */
 function attackTargets(state: MatchState, unit: Unit): Unit[] {
-  return adjacentEnemies(state, unit, unit.position).filter(
+  return enemiesAround(state, unit, unit.position).filter(
     (e) =>
       hexDistance(unit.position, e.position) === 1 &&
       arcOf(unit.position, unit.facing, e.position) === 'front',

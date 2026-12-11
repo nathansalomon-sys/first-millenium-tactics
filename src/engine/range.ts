@@ -21,11 +21,20 @@ import { type Hex, directionTo, hexEquals, hexKey, neighbors } from './hex';
 import { stepCost } from './movement';
 import { type MatchState, type Unit, mpOf, unitAt } from './unit';
 
-/** Enemies of `unit` standing next to hex `h`. */
+/** Steady enemies of `unit` standing next to hex `h`: the ones that engage it. */
 export function adjacentEnemies(state: MatchState, unit: Unit, h: Hex): Unit[] {
+  return enemiesAround(state, unit, h).filter((u) => u.status === 'steady');
+}
+
+/**
+ * Every enemy of `unit` next to hex `h`, routing ones included. Moving next to
+ * any enemy ends a move, and routing enemies can be struck in melee, but only
+ * steady enemies engage (GDD → Engagement).
+ */
+export function enemiesAround(state: MatchState, unit: Unit, h: Hex): Unit[] {
   return neighbors(h)
     .map((n) => unitAt(state, n))
-    .filter((u): u is Unit => u !== undefined && u.owner !== unit.owner && u.status === 'steady');
+    .filter((u): u is Unit => u !== undefined && u.owner !== unit.owner);
 }
 
 /**
@@ -55,7 +64,7 @@ export function disengageProblem(state: MatchState, unit: Unit, to: Hex): string
     return 'That hex is impassable or off the map';
   const occupant = unitAt(state, to);
   if (occupant !== undefined && occupant.owner !== unit.owner) return "That is an enemy's hex";
-  if (adjacentEnemies(state, unit, to).length > 0) return 'That hex is still next to an enemy';
+  if (enemiesAround(state, unit, to).length > 0) return 'That hex is still next to an enemy';
   return null;
 }
 
@@ -125,7 +134,7 @@ export function movementRange(state: MatchState, unit: Unit): Map<string, Reach>
     const isStart = hexEquals(current.hex, unit.position);
     if (!isStart) {
       const key = hexKey(current.hex);
-      const contact = adjacentEnemies(state, unit, current.hex).length > 0;
+      const contact = enemiesAround(state, unit, current.hex).length > 0;
       if (!result.has(key)) {
         result.set(key, {
           hex: current.hex,
@@ -241,7 +250,7 @@ export function checkMove(
     cost += step.cost;
     steps.push({ hex: to, cost: step.cost, facing: step.facing });
     at = { hex: to, facing: step.facing, turned: at.turned || step.turned };
-    contact = adjacentEnemies(state, unit, to).length > 0;
+    contact = enemiesAround(state, unit, to).length > 0;
   }
 
   let facing = at.facing;
