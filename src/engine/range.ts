@@ -41,6 +41,29 @@ export function isEngaged(state: MatchState, unit: Unit): boolean {
   );
 }
 
+/**
+ * Why `unit` cannot disengage into `to`, or null if it can. Disengaging is a
+ * single step away from the enemy for an engaged unit: into a neighboring
+ * passable hex that no enemy stands in or next to. It ignores the hex's MP
+ * cost and the unit keeps its facing, backing away from the enemy (decided
+ * 2026-12-10).
+ */
+export function disengageProblem(state: MatchState, unit: Unit, to: Hex): string | null {
+  if (!isEngaged(state, unit)) return 'Only an engaged unit can disengage';
+  if (directionTo(unit.position, to) === null) return 'Disengaging is a step to a neighboring hex';
+  if (stepCost(state.map, unit.position, to, unit.type) === null)
+    return 'That hex is impassable or off the map';
+  const occupant = unitAt(state, to);
+  if (occupant !== undefined && occupant.owner !== unit.owner) return "That is an enemy's hex";
+  if (adjacentEnemies(state, unit, to).length > 0) return 'That hex is still next to an enemy';
+  return null;
+}
+
+/** Hexes `unit` could disengage into this turn (empty if it is not engaged). */
+export function disengageHexes(state: MatchState, unit: Unit): Hex[] {
+  return neighbors(unit.position).filter((h) => disengageProblem(state, unit, h) === null);
+}
+
 /** MP the unit has this turn. */
 export function mpThisTurn(state: MatchState, unit: Unit): number {
   return isEngaged(state, unit) ? rules.engagement.engagedMp : mpOf(unit);
@@ -72,9 +95,11 @@ interface Search {
  * The unit's own hex is not included. Ties are broken the same way every run.
  */
 export function movementRange(state: MatchState, unit: Unit): Map<string, Reach> {
-  const mp = mpThisTurn(state, unit);
-  const engaged = isEngaged(state, unit);
   const result = new Map<string, Reach>();
+  // Engaged units can only turn in place or disengage (GDD → Engagement).
+  if (isEngaged(state, unit)) return result;
+  const mp = mpThisTurn(state, unit);
+  const engaged = false;
   const best = new Map<string, number>();
   const stateKey = (s: Pick<Search, 'hex' | 'facing' | 'turned'>): string =>
     `${hexKey(s.hex)}|${s.facing}|${s.turned ? 1 : 0}`;
@@ -193,6 +218,9 @@ export function checkMove(
     return { ok: false, reason: 'The path must start at the unit' };
   }
   const engaged = isEngaged(state, unit);
+  if (engaged && path.length > 1) {
+    return { ok: false, reason: 'An engaged unit can only turn in place or disengage' };
+  }
   const mp = mpThisTurn(state, unit);
   let at = { hex: unit.position, facing: unit.facing, turned: false };
   let cost = 0;

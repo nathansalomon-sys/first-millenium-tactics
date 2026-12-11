@@ -3,15 +3,15 @@
  * engine checks (GDD → Turn structure → Orders). The client, the AI and later
  * the server all give orders this way.
  *
- * This covers Move, Hold (with an optional melee target) and Volley.
- * Disengage arrives with morale and engagement.
+ * This covers Move, Hold (with an optional melee target), Volley and
+ * Disengage.
  */
 import type { Facing } from './facing';
 import { turnCost, turnSteps } from './facing';
 import type { Hex } from './hex';
 import type { PlayerId } from './map';
 import { rules, units } from '../data';
-import { checkMove, isEngaged, mpThisTurn } from './range';
+import { checkMove, disengageProblem, isEngaged, mpThisTurn } from './range';
 import { volleyProblem } from './sight';
 import type { MatchState, Unit } from './unit';
 
@@ -50,7 +50,17 @@ export interface VolleyOrder {
   readonly path?: readonly Hex[];
 }
 
-export type Order = MoveOrder | HoldOrder | VolleyOrder;
+/**
+ * An engaged unit steps 1 hex away into a hex no enemy is next to, and loses
+ * morale (GDD → Disengage). It keeps its facing, backing away.
+ */
+export interface DisengageOrder {
+  readonly kind: 'disengage';
+  readonly unitId: string;
+  readonly to: Hex;
+}
+
+export type Order = MoveOrder | HoldOrder | VolleyOrder | DisengageOrder;
 
 export interface InvalidOrder {
   readonly order: Order;
@@ -99,6 +109,8 @@ export function orderProblem(state: MatchState, player: PlayerId, order: Order):
       }
       return volleyProblem(state, unit, from, order.target);
     }
+    case 'disengage':
+      return disengageProblem(state, unit, order.to);
   }
 }
 

@@ -186,7 +186,7 @@ Units commit by engaging, break when endurance runs out, and can recover if left
 
 **Engagement.** A unit is engaged when it is adjacent to an enemy and either side has it in its front arc, or when it fought in melee this turn. Engaged units have 1 MP and no free turning step, so they can rotate one facing step (60°) or disengage.
 
-**Disengage.** The unit steps 1 hex away into a hex that is not adjacent to an enemy, and loses 10 morale.
+**Disengage.** The unit steps 1 hex away into a hex that is not adjacent to an enemy, and loses 10 morale. It backs away, keeping its facing toward the enemy. It may step onto any passable ground, whatever the hex's MP cost (decided 2026-12-10). An engaged unit cannot take a normal Move; if its step is blocked (a friend still in the hex), it stays engaged and loses no morale.
 
 **Morale events**
 

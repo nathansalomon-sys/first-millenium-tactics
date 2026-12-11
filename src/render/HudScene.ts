@@ -255,7 +255,13 @@ export class HudScene extends Phaser.Scene {
     this.aimButton
       .setVisible(planning && status !== null && (status.canAim || status.aiming))
       .setText(status?.aiming ? 'Cancel shot' : 'Shoot');
-    this.warning.setVisible(planning && status !== null && status.friendlyFire);
+    const hint = status?.friendlyFire
+      ? 'Careful: one of your units will be in that hex'
+      : status?.canDisengage
+        ? `Engaged: tap a ringed hex to disengage (${rules.morale.events.disengaging} morale)`
+        : null;
+    this.warning.setVisible(planning && hint !== null);
+    if (hint !== null) this.warning.setText(hint);
     if (status === null || !planning) return;
     this.confirmButton.setInteractive({ useHandCursor: true });
     this.confirmButton.setBackgroundColor('#ffd54a').setColor('#1b1b1b');
