@@ -9,6 +9,7 @@ import Phaser from 'phaser';
 import { type TerrainType, rules, sizes, terrain, units } from '../data';
 import type { Cell, PlayerId } from '../engine/map';
 import { type Unit, mpOf } from '../engine/unit';
+import { statText } from './format';
 import {
   CLEAR_ORDER,
   CONFIRM_ORDERS,
@@ -443,8 +444,8 @@ export function describeUnit(unit: Unit): string {
   const parts = [
     unit.status === 'routing' ? `${owner} (routing)` : owner,
     `${sizes[unit.size].name} ${units[unit.type].name}`,
-    `HP ${unit.hp}`,
-    `End ${unit.endurance}`,
+    `HP ${statText(unit.hp)}`,
+    `End ${statText(unit.endurance)}`,
     `Morale ${unit.morale}`,
     `${mpOf(unit)} MP`,
     `Facing ${FACING_NAMES[unit.facing]}`,
