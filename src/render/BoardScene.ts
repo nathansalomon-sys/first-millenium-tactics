@@ -35,10 +35,17 @@ import {
   plannedFacing,
   selectedDisengage,
   selectedRange,
+  selectedAttackTargets,
+  selectedFaceFrom,
   selectedTargets,
   selectedUnit,
   tap,
-  toggleAim,
+  type Action,
+  type Mode,
+  availableActions,
+  backToMenu,
+  chooseAction,
+  unorderedUnits,
 } from './planning';
 import {
   type Point,
@@ -86,8 +93,10 @@ const TICK_MS = 260;
 const PLAYBACK_END_MS = 700;
 /** How long each combat phase (volleys, shock, melee) stays on screen. */
 const COMBAT_PHASE_MS = 900;
-/** HUD → board: the selected archers start or stop aiming. */
-export const TOGGLE_AIM = 'toggle-aim';
+/** HUD → board: an action was picked from the selected unit's menu. Payload: Action. */
+export const ACTION_CHOSEN = 'action-chosen';
+/** HUD → board: leave the current action and show the menu again. */
+export const BACK_TO_MENU = 'back-to-menu';
 
 export interface PhaseStatus {
   readonly phase: Phase['kind'];
@@ -107,13 +116,16 @@ export interface PlanStatus {
   readonly units: number;
   readonly selectedHasOrder: boolean;
   readonly confirmed: boolean;
-  /** The selected unit is your archers and can be told to shoot. */
-  readonly canAim: boolean;
-  readonly aiming: boolean;
+  /** The selected unit's order menu (empty when no menu shows). */
+  readonly actions: readonly Action[];
+  /** The action waiting for a tap on the board, if any. */
+  readonly mode: Mode | null;
+  /** Where the selected unit is on screen, in canvas pixels, for placing the menu. */
+  readonly unitAt: Point | null;
+  /** Your steady units with no order yet. */
+  readonly unordered: number;
   /** The selected archers' volley will land on one of your own units. */
   readonly friendlyFire: boolean;
-  /** The selected unit is yours, engaged, and has somewhere to disengage to. */
-  readonly canDisengage: boolean;
 }
 
 export class BoardScene extends Phaser.Scene {
@@ -125,6 +137,7 @@ export class BoardScene extends Phaser.Scene {
   private orderLayer!: Phaser.GameObjects.Graphics;
   private facingLayer!: Phaser.GameObjects.Graphics;
   private plan: Plan = newPlan('A');
+  private lastStatus: PlanStatus | null = null;
   /** The state drawn on the board: the match, or the turn's start during playback. */
   private shown!: MatchState;
   private override = new Map<string, Shown>();
@@ -170,14 +183,16 @@ export class BoardScene extends Phaser.Scene {
     this.game.events.on(CLEAR_ORDER, this.onClearOrder, this);
     this.game.events.on(CONFIRM_ORDERS, this.onConfirm, this);
     this.game.events.on(HANDOVER_DONE, this.onHandOverDone, this);
-    this.game.events.on(TOGGLE_AIM, this.onToggleAim, this);
+    this.game.events.on(ACTION_CHOSEN, this.onAction, this);
+    this.game.events.on(BACK_TO_MENU, this.onBack, this);
     this.game.events.on(RESTART, this.startMatch, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(CLEAR_ORDER, this.onClearOrder, this);
       this.game.events.off(CONFIRM_ORDERS, this.onConfirm, this);
       this.game.events.off(HANDOVER_DONE, this.onHandOverDone, this);
-      this.game.events.off(TOGGLE_AIM, this.onToggleAim, this);
+      this.game.events.off(ACTION_CHOSEN, this.onAction, this);
+      this.game.events.off(BACK_TO_MENU, this.onBack, this);
       this.game.events.off(RESTART, this.startMatch, this);
     });
 
@@ -238,9 +253,15 @@ export class BoardScene extends Phaser.Scene {
     this.enterPhase();
   }
 
-  private onToggleAim(): void {
+  private onAction(action: Action): void {
     if (!this.planning) return;
-    this.plan = toggleAim(this.match, this.plan);
+    this.plan = chooseAction(this.match, this.plan, action);
+    this.redraw();
+  }
+
+  private onBack(): void {
+    if (!this.planning) return;
+    this.plan = backToMenu(this.plan);
     this.redraw();
   }
 
@@ -512,27 +533,59 @@ export class BoardScene extends Phaser.Scene {
     g.strokePath();
   }
 
-  /** Selection overlay: reachable hexes for your unit, arcs for an enemy, a ring for ground. */
+  /** Selection overlay: what the current action can tap, or arcs around the selected unit. */
   private drawSelection(tappedHex: Hex | null): void {
     const g = this.highlight;
     g.clear();
     const unit = selectedUnit(this.match, this.plan);
-    if (unit !== null && this.plan.aiming) {
-      // Hexes the archers can shoot, in red.
-      for (const h of selectedTargets(this.match, this.plan).values()) {
-        g.fillStyle(0xe53935, 0.4);
-        tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.96));
-        g.fillPath();
+    const fill = (h: Hex, color: number, alpha: number): void => {
+      g.fillStyle(color, alpha);
+      tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.96));
+      g.fillPath();
+    };
+    const ring = (h: Hex, color: number): void => {
+      g.lineStyle(HEX_SIZE * 0.1, color, 0.95);
+      tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.8));
+      g.strokePath();
+    };
+    if (unit === null) {
+      if (tappedHex !== null) {
+        g.lineStyle(HEX_SIZE * 0.12, BOARD.highlight, 1);
+        tracePolygon(g, hexCorners(this.hexPoint(tappedHex), HEX_SIZE * 0.94));
+        g.strokePath();
       }
-    } else if (unit !== null) {
-      const range = selectedRange(this.match, this.plan);
-      if (range.size > 0) {
-        for (const reach of range.values()) {
-          g.fillStyle(reach.contact ? 0xffb74d : 0xffffff, reach.contact ? 0.5 : 0.38);
-          tracePolygon(g, hexCorners(this.hexPoint(reach.hex), HEX_SIZE * 0.96));
-          g.fillPath();
+      return;
+    }
+    switch (this.plan.mode) {
+      case 'move':
+        for (const reach of selectedRange(this.match, this.plan).values()) {
+          fill(reach.hex, reach.contact ? 0xffb74d : 0xffffff, reach.contact ? 0.5 : 0.38);
         }
-      } else {
+        return;
+      case 'shoot':
+        for (const h of selectedTargets(this.match, this.plan).values()) fill(h, 0xe53935, 0.4);
+        return;
+      case 'disengage':
+        for (const h of selectedDisengage(this.match, this.plan).values()) {
+          fill(h, 0xffffff, 0.3);
+          ring(h, 0xffffff);
+        }
+        return;
+      case 'attack':
+        for (const e of selectedAttackTargets(this.match, this.plan)) ring(e.position, 0xe53935);
+        return;
+      case 'face': {
+        const from = selectedFaceFrom(this.match, this.plan);
+        if (from !== null) {
+          for (const side of DIRECTIONS) {
+            const n = neighbor(from, side);
+            if (isOnMap(this.map, n)) fill(n, 0xffffff, 0.22);
+          }
+        }
+        return;
+      }
+      default:
+        // The menu is showing (or an enemy is being inspected): its arcs.
         for (const side of DIRECTIONS) {
           const n = neighbor(unit.position, side);
           if (!isOnMap(this.map, n)) continue;
@@ -540,20 +593,6 @@ export class BoardScene extends Phaser.Scene {
           tracePolygon(g, hexCorners(this.hexPoint(n), HEX_SIZE));
           g.fillPath();
         }
-        // An engaged unit of yours: the hexes it can disengage into, ringed in white.
-        for (const h of selectedDisengage(this.match, this.plan).values()) {
-          g.fillStyle(0xffffff, 0.3);
-          tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.96));
-          g.fillPath();
-          g.lineStyle(HEX_SIZE * 0.08, 0xffffff, 0.95);
-          tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.8));
-          g.strokePath();
-        }
-      }
-    } else if (tappedHex !== null) {
-      g.lineStyle(HEX_SIZE * 0.12, BOARD.highlight, 1);
-      tracePolygon(g, hexCorners(this.hexPoint(tappedHex), HEX_SIZE * 0.94));
-      g.strokePath();
     }
   }
 
@@ -588,12 +627,22 @@ export class BoardScene extends Phaser.Scene {
       units: own.length,
       selectedHasOrder: selected !== null && this.plan.orders[selected.id] !== undefined,
       confirmed: this.plan.confirmed,
-      canAim: selected !== null && toggleAim(this.match, { ...this.plan, aiming: false }).aiming,
-      aiming: this.plan.aiming,
+      actions: this.plan.mode === null ? availableActions(this.match, this.plan) : [],
+      mode: this.plan.mode,
+      unitAt: selected === null ? null : this.toScreen(this.hexPoint(selected.position)),
+      unordered: unorderedUnits(this.match, this.plan).length,
       friendlyFire: selected !== null && friendlyFireRisk(this.match, this.plan, selected.id),
-      canDisengage: selectedDisengage(this.match, this.plan).size > 0,
     };
+    this.lastStatus = status;
     this.game.events.emit(PLAN_CHANGED, status);
+  }
+
+  /** World pixel to canvas pixel. */
+  private toScreen(world: Point): Point {
+    return {
+      x: (world.x - this.center.x) * this.zoom + this.view.width / 2,
+      y: (world.y - this.center.y) * this.zoom + this.view.height / 2 + HEADER_HEIGHT,
+    };
   }
 
   private onClearOrder(): void {
@@ -643,6 +692,13 @@ export class BoardScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setZoom(this.zoom);
     cam.centerOn(this.center.x, this.center.y);
+    // Keep the order menu next to its unit while the board pans and zooms.
+    const status = this.lastStatus;
+    const selected = this.loop === undefined ? null : selectedUnit(this.match, this.plan);
+    if (status !== null && selected !== null) {
+      this.lastStatus = { ...status, unitAt: this.toScreen(this.hexPoint(selected.position)) };
+      this.game.events.emit(PLAN_CHANGED, this.lastStatus);
+    }
   }
 
   /** Screen pixel (relative to the board area) to world pixel. */
