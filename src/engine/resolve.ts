@@ -100,7 +100,7 @@ export function resolveTurn(
   const shocked = shockPhase(shot.state, moved.events, orders);
   const fought = meleePhase(shocked.state, orders, [...fled.events, ...shocked.events]);
   const combat = [...shot.events, ...shocked.events, ...fought.events];
-  const settled = moralePhase(fought.state, combat);
+  const settled = moralePhase(fought.state, [...fled.events, ...combat]);
   return {
     state: { ...settled.state, turn: state.turn + 1 },
     events: [...fled.events, ...moved.events, ...combat, ...settled.events],

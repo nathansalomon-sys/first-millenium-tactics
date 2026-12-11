@@ -429,7 +429,9 @@ export class BoardScene extends Phaser.Scene {
                 ? ['Fled the field', '#ffb74d']
                 : e.kind === 'disengaged'
                   ? [`${e.enduranceChange} endurance`, '#ffffff']
-                  : null;
+                  : e.kind === 'morale' && e.cause === 'routerPassesThrough'
+                    ? [`${e.change} disordered`, '#ffb74d']
+                    : null;
       if (label === null) continue;
       this.floatText(this.hexPoint(where), label[0]!, label[1]!);
       shown++;
