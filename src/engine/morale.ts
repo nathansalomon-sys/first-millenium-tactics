@@ -3,7 +3,9 @@
  * rally). Runs after melee, in this order:
  *
  * 1. Routs and losses. A steady unit routs when its endurance reaches 0 or its
- *    HP drops below 20% of its starting HP. Any unit at 0 HP is destroyed.
+ *    HP drops below 20% of its starting HP; the HP trigger fires only the
+ *    first time (Nathan, 2026-12-11), so a rallied unit can fight on. Any unit
+ *    at 0 HP is destroyed.
  * 2. Morale events, from the morale events table. Then panic (decided
  *    2026-12-11): a steady unit whose morale is now below 20 routs too, and
  *    its rout applies the usual rout morale events at once. Those can push
@@ -93,7 +95,7 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
       const cause =
         u.endurance <= rules.rout.atEndurance
           ? 'endurance'
-          : u.hp < sizes[u.size].hp * rules.rout.belowHpFraction
+          : !u.lowHpRoutUsed && lowHp(u)
             ? 'hp'
             : null;
       if (cause !== null) {
@@ -160,7 +162,8 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
   for (const id of panicked) routEvents(id);
 
   // 3 and 4: rally, then endurance regen.
-  const units = state.units.map((u): Unit => {
+  const units = state.units.map((unit): Unit => {
+    const u = lowHp(unit) && !unit.lowHpRoutUsed ? { ...unit, lowHpRoutUsed: true } : unit;
     const now = status.get(u.id)!;
     if (now === 'destroyed') return { ...u, status: now };
     const morale = clamp(u.morale + (moraleChange.get(u.id) ?? 0), rules.morale);
@@ -190,6 +193,10 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
   });
 
   return { state: { ...state, units }, events };
+}
+
+function lowHp(u: Unit): boolean {
+  return u.hp < sizes[u.size].hp * rules.rout.belowHpFraction;
 }
 
 function clamp(value: number, range: { min: number; max: number }): number {

@@ -36,6 +36,23 @@ describe('routs and losses (GDD → Rout)', () => {
     expect(moraleOf([{ ...small, hp: 11.5 }]).get('A2').status).toBe('routing');
   });
 
+  it('the low-HP trigger fires only the first time a unit drops below 20%', () => {
+    const first = moraleOf([{ ...inf('A1', 2), hp: 15 }]);
+    expect(first.get('A1')).toMatchObject({ status: 'routing', lowHpRoutUsed: true });
+    // Already used: a steady unit at 15 HP fights on.
+    const later = moraleOf([{ ...inf('A1', 2), hp: 15, lowHpRoutUsed: true }]);
+    expect(later.get('A1').status).toBe('steady');
+  });
+
+  it('a unit rallied under 20% HP stays steady (recovery play)', () => {
+    let s = moraleOf([{ ...inf('A1', 2), hp: 15 }]).state;
+    s = moralePhase(s, []).state;
+    s = moralePhase(s, []).state; // second quiet turn: rallies
+    expect(unitById(s, 'A1').status).toBe('steady');
+    s = moralePhase(s, []).state;
+    expect(unitById(s, 'A1').status).toBe('steady');
+  });
+
   it('a unit at 0 HP is destroyed and leaves the board', () => {
     const r = moraleOf([{ ...inf('A1', 2), hp: 0, status: 'routing' }]);
     expect(r.get('A1').status).toBe('destroyed');
