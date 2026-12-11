@@ -4,7 +4,8 @@
  * `resolveTurn(state, ordersA, ordersB)` returns a new state and the ordered
  * list of what happened, without modifying its input. Phases so far: movement,
  * volleys (src/engine/volley.ts), shock (src/engine/shock.ts) and melee
- * (src/engine/melee.ts). Morale and rout arrive with milestone M5.
+ * (src/engine/melee.ts), then morale & status (src/engine/morale.ts). Rout
+ * movement arrives next.
  *
  * Movement runs in ticks of 1 MP. Each tick, every moving unit pays 1 MP
  * toward its next step and enters that hex on the tick its full cost (terrain
@@ -25,9 +26,10 @@ import { type Order, ordersForTurn } from './orders';
 import { type MoveStep, checkMove } from './range';
 import { type RngState, nextFloat } from './rng';
 import { type MeleeEvent, meleePhase } from './melee';
+import { type StatusEvent, moralePhase } from './morale';
 import { type ShockEvent, shockPhase } from './shock';
 import { type VolleyEvent, volleyPhase } from './volley';
-import type { MatchState, Unit } from './unit';
+import { type MatchState, type Unit, isOnBoard } from './unit';
 
 export type TurnEvent =
   | {
@@ -63,7 +65,8 @@ export type TurnEvent =
     }
   | VolleyEvent
   | ShockEvent
-  | MeleeEvent;
+  | MeleeEvent
+  | StatusEvent;
 
 export interface TurnResult {
   readonly state: MatchState;
@@ -93,9 +96,11 @@ export function resolveTurn(
   const shot = volleyPhase(moved.state, orders);
   const shocked = shockPhase(shot.state, moved.events);
   const fought = meleePhase(shocked.state, orders, shocked.events);
+  const combat = [...shot.events, ...shocked.events, ...fought.events];
+  const settled = moralePhase(fought.state, combat);
   return {
-    state: { ...fought.state, turn: state.turn + 1 },
-    events: [...moved.events, ...shot.events, ...shocked.events, ...fought.events],
+    state: { ...settled.state, turn: state.turn + 1 },
+    events: [...moved.events, ...combat, ...settled.events],
   };
 }
 
@@ -310,10 +315,6 @@ function clampMorale(m: number): number {
 
 function active(m: Mover): boolean {
   return !m.stopped && m.next < m.steps.length;
-}
-
-function isOnBoard(u: Unit): boolean {
-  return u.status === 'steady' || u.status === 'routing';
 }
 
 function sameHex(a: Hex, b: Hex): boolean {

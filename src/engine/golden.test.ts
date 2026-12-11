@@ -79,8 +79,14 @@ describe('golden scenarios (GDD playtest targets)', () => {
     for (const seed of SEEDS) {
       const archers = createUnit('A1', 'A', 'archers', 'medium', at(2, 1), EAST);
       const inf = createUnit('B1', 'B', 'infantry', 'medium', at(4, 1), WEST);
-      // An enemy below B1, facing it, keeps B1 engaged.
-      const fighter = createUnit('A2', 'A', 'infantry', 'medium', at(4, 2), 5);
+      // An enemy in B1's front arc, its back to B1, keeps B1 engaged without
+      // hitting it, so only the volleys wear B1 down. It is made too sturdy
+      // to rout, which would end the engagement.
+      const fighter = {
+        ...createUnit('A2', 'A', 'infantry', 'medium', at(4, 0), 4),
+        hp: 1e6,
+        endurance: 1e6,
+      };
       for (const engaged of [false, true]) {
         let s = match(lane(), engaged ? [archers, inf, fighter] : [archers, inf], seed);
         let taken = 0;
