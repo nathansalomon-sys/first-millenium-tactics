@@ -119,6 +119,34 @@ describe('morale events (GDD → Morale events)', () => {
   });
 });
 
+describe('panic (decided 2026-12-11)', () => {
+  it('a steady unit whose morale ends the turn below 20 routs', () => {
+    const r = moraleOf(
+      [{ ...inf('A1', 2), morale: 25 }, inf('B1', 3)],
+      [melee('B1', 'A1', 'rear')],
+    );
+    expect(r.get('A1').morale).toBe(15);
+    expect(r.get('A1').status).toBe('routing');
+    expect(r.events).toContainEqual({ kind: 'routed', unitId: 'A1', cause: 'panic' });
+    const holds = moraleOf(
+      [{ ...inf('A1', 2), morale: 30 }, inf('B1', 3)],
+      [melee('B1', 'A1', 'rear')],
+    );
+    expect(holds.get('A1')).toMatchObject({ morale: 20, status: 'steady' });
+  });
+
+  it('a panic rout shakes nearby friends, who panic at the next check, not the same turn', () => {
+    const first = moraleOf([
+      { ...inf('A1', 2), morale: 15 },
+      { ...inf('A2', 3), morale: 25 },
+    ]);
+    expect(first.get('A1').status).toBe('routing');
+    expect(first.get('A2')).toMatchObject({ morale: 15, status: 'steady' });
+    const next = moralePhase(first.state, []);
+    expect(unitById(next.state, 'A2').status).toBe('routing');
+  });
+});
+
 describe('rally (GDD → Rally)', () => {
   const routing = (): Unit => ({ ...inf('A1', 2), status: 'routing', endurance: 0, morale: 10 });
 

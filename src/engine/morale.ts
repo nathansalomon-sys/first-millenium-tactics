@@ -4,7 +4,11 @@
  *
  * 1. Routs and losses. A steady unit routs when its endurance reaches 0 or its
  *    HP drops below 20% of its starting HP. Any unit at 0 HP is destroyed.
- * 2. Morale events, from the morale events table. Each enemy unit that hit a
+ * 2. Morale events, from the morale events table. Then panic (decided
+ *    2026-12-11): a steady unit whose morale is now below 20 routs too, and
+ *    its rout applies the usual rout morale events at once. Those can push
+ *    more units under 20, but they panic only at the next turn's check, so
+ *    panic spreads turn by turn. Each enemy unit that hit a
  *    unit's flank or rear this turn counts on its own, volleys included; one
  *    attacker that hits twice (shock, then melee) counts once, at its worst
  *    arc (decided 2026-12-10).
@@ -30,7 +34,11 @@ export type MoraleCause =
   | 'adjacentEnemyRouts';
 
 export type StatusEvent =
-  | { readonly kind: 'routed'; readonly unitId: string; readonly cause: 'endurance' | 'hp' }
+  | {
+      readonly kind: 'routed';
+      readonly unitId: string;
+      readonly cause: 'endurance' | 'hp' | 'panic';
+    }
   | { readonly kind: 'destroyed'; readonly unitId: string }
   | {
       readonly kind: 'morale';
@@ -126,15 +134,30 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
         hexDistance(u.position, source.position) <= within
       );
     });
-  for (const id of routedNow) {
+  const routEvents = (id: string): void => {
     const source = byId.get(id)!;
     for (const friend of nearby(source, 2, true)) add(friend, 'friendlyRoutsWithin2', id);
     for (const enemy of nearby(source, 1, false)) add(enemy, 'adjacentEnemyRouts', id);
-  }
+  };
+  for (const id of routedNow) routEvents(id);
   for (const id of destroyedNow) {
     for (const friend of nearby(byId.get(id)!, 3, true))
       add(friend, 'friendlyDestroyedWithin3', id);
   }
+
+  // Panic: steady units now below the morale threshold rout as well.
+  const panicked = ids.filter((id) => {
+    const u = byId.get(id)!;
+    if (u.status !== 'steady' || status.get(id) !== 'steady') return false;
+    return (
+      clamp(u.morale + (moraleChange.get(id) ?? 0), rules.morale) < rules.rout.panicBelowMorale
+    );
+  });
+  for (const id of panicked) {
+    status.set(id, 'routing');
+    events.push({ kind: 'routed', unitId: id, cause: 'panic' });
+  }
+  for (const id of panicked) routEvents(id);
 
   // 3 and 4: rally, then endurance regen.
   const units = state.units.map((u): Unit => {
