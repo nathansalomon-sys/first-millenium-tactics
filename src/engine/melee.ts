@@ -9,7 +9,12 @@
  *    roll breaking ties.
  * A unit with no enemy in its front arc (and no charge) strikes no one, so a
  * unit hit from several sides strikes back at only one, and one attacked
- * only from the flank or rear doesn't strike back at all.
+ * only from the flank or rear doesn't strike back at all. Routing enemies can
+ * be struck like any other.
+ *
+ * Routing units do not attack, unless cornered (they could not flee this
+ * turn): then they strike the weakest adjacent enemy in any arc at ×0.25
+ * (decided 2026-12-10).
  *
  * All strikes are computed from the state after shock and applied together.
  * Spread rolls are drawn in attacker-id order.
@@ -19,7 +24,8 @@ import { applyDamage, meleeDamage, rollSpread } from './damage';
 import { arcOf } from './facing';
 import { hexDistance } from './hex';
 import type { Order } from './orders';
-import { adjacentEnemies } from './range';
+import { rules } from '../data';
+import { enemiesAround } from './range';
 import type { TurnEvent, TurnResult } from './resolve';
 import { weakest } from './shock';
 import type { MatchState, Unit } from './unit';
@@ -46,15 +52,19 @@ export function meleePhase(
   for (const o of orders)
     if (o.kind === 'hold' && o.target !== undefined) picked.set(o.unitId, o.target);
 
+  const cornered = new Set<string>();
+  for (const e of earlier) if (e.kind === 'cornered') cornered.add(e.unitId);
+
   const fighters = state.units
-    .filter((u) => u.status === 'steady')
+    .filter((u) => u.status === 'steady' || (u.status === 'routing' && cornered.has(u.id)))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const unit of fighters) {
-    const enemies = adjacentEnemies(state, unit, unit.position);
+    const enemies = enemiesAround(state, unit, unit.position);
     if (enemies.length === 0) continue;
-    const inFront = enemies.filter(
-      (e) => arcOf(unit.position, unit.facing, e.position) === 'front',
-    );
+    const trapped = unit.status === 'routing';
+    const inFront = trapped
+      ? enemies
+      : enemies.filter((e) => arcOf(unit.position, unit.facing, e.position) === 'front');
     let target: Unit | null =
       enemies.find((e) => e.id === charged.get(unit.id)) ??
       inFront.find((e) => e.id === picked.get(unit.id)) ??
@@ -65,7 +75,9 @@ export function meleePhase(
       target = pick.unit;
     }
     if (target === null || hexDistance(unit.position, target.position) !== 1) continue;
-    const { amount, arc } = meleeDamage(state.map, unit, target);
+    const hit = meleeDamage(state.map, unit, target);
+    const { arc } = hit;
+    const amount = trapped ? hit.amount * rules.rout.corneredDamageMultiplier : hit.amount;
     const spread = rollSpread(rng);
     rng = spread.rng;
     events.push({

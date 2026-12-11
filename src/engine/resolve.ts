@@ -2,10 +2,10 @@
  * Turn resolution (GDD → Turn structure → Resolution phases).
  *
  * `resolveTurn(state, ordersA, ordersB)` returns a new state and the ordered
- * list of what happened, without modifying its input. Phases so far: movement,
- * volleys (src/engine/volley.ts), shock (src/engine/shock.ts) and melee
- * (src/engine/melee.ts), then morale & status (src/engine/morale.ts). Rout
- * movement arrives next.
+ * list of what happened, without modifying its input. Phases: rout movement
+ * (src/engine/rout.ts), movement, volleys (src/engine/volley.ts), shock
+ * (src/engine/shock.ts), melee (src/engine/melee.ts), then morale & status
+ * (src/engine/morale.ts). Visibility arrives with fog of war.
  *
  * Movement runs in ticks of 1 MP. Each tick, every moving unit pays 1 MP
  * toward its next step and enters that hex on the tick its full cost (terrain
@@ -27,6 +27,7 @@ import { type MoveStep, checkMove } from './range';
 import { type RngState, nextFloat } from './rng';
 import { type MeleeEvent, meleePhase } from './melee';
 import { type StatusEvent, moralePhase } from './morale';
+import { type RoutEvent, routPhase } from './rout';
 import { type ShockEvent, shockPhase } from './shock';
 import { type VolleyEvent, volleyPhase } from './volley';
 import { type MatchState, type Unit, isOnBoard } from './unit';
@@ -66,7 +67,8 @@ export type TurnEvent =
   | VolleyEvent
   | ShockEvent
   | MeleeEvent
-  | StatusEvent;
+  | StatusEvent
+  | RoutEvent;
 
 export interface TurnResult {
   readonly state: MatchState;
@@ -92,20 +94,26 @@ export function resolveTurn(
   ordersB: readonly Order[],
 ): TurnResult {
   const orders = [...ordersForTurn(state, 'A', ordersA), ...ordersForTurn(state, 'B', ordersB)];
-  const moved = movementPhase(state, orders);
+  const fled = routPhase(state);
+  const moved = movementPhase(fled.state, orders, state);
   const shot = volleyPhase(moved.state, orders);
   const shocked = shockPhase(shot.state, moved.events);
-  const fought = meleePhase(shocked.state, orders, shocked.events);
+  const fought = meleePhase(shocked.state, orders, [...fled.events, ...shocked.events]);
   const combat = [...shot.events, ...shocked.events, ...fought.events];
   const settled = moralePhase(fought.state, combat);
   return {
     state: { ...settled.state, turn: state.turn + 1 },
-    events: [...moved.events, ...combat, ...settled.events],
+    events: [...fled.events, ...moved.events, ...combat, ...settled.events],
   };
 }
 
 /** Movement (GDD → Resolution phases → 2): returns the state after everyone has moved. */
-function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult {
+function movementPhase(
+  state: MatchState,
+  orders: readonly Order[],
+  /** The state the orders were planned against (before rout movement). */
+  planned: MatchState = state,
+): TurnResult {
   const events: TurnEvent[] = [];
   let rng = state.rng;
 
@@ -141,7 +149,7 @@ function movementPhase(state: MatchState, orders: readonly Order[]): TurnResult 
     if (order.kind === 'hold' || order.path === undefined || order.path.length < 2) continue;
     const unit = byId.get(order.unitId)!;
     const facingOrder = order.kind === 'move' ? order.facing : undefined;
-    const check = checkMove(state, unit, order.path, facingOrder);
+    const check = checkMove(planned, unit, order.path, facingOrder);
     if (!check.ok) continue; // ordersForTurn already dropped illegal orders.
     movers.push({
       id: unit.id,

@@ -206,8 +206,9 @@ Flank and rear hits count per attacking enemy unit, volleys included, so a unit 
 **Rout.** A unit routs when its endurance reaches 0 or its HP drops below 20% of its starting HP. A routing unit:
 
 - leaves the player's control;
-- flees automatically with MP −1 (minimum 1), away from the nearest visible enemy and toward its own deployment edge;
-- does not attack, unless it is cornered and cannot move, in which case it deals ×0.25 damage;
+- flees automatically with MP −1 (minimum 1), away from the nearest visible enemy and toward its own deployment edge. Home edge first (decided 2026-12-10): it takes the shortest way to the map edge nearest its deployment zone. Each step must bring it closer to that edge and must not end next to a steady enemy; among such steps it takes the one farthest from the nearest enemy. If it cannot take even its first step, it is cornered and stays put. Routing units flee one at a time in unit order;
+- does not attack, unless it is cornered and cannot move, in which case it strikes the weakest adjacent enemy, in any arc, at ×0.25 damage (decided 2026-12-10);
+- does not engage anyone, but moving next to it still ends a move, and enemies can strike it in melee;
 - takes all damage straight to HP, always as a rear attack (×2.0);
 - is removed from the match if it leaves the map. Its remaining HP counts as lost.
 
