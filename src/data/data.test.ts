@@ -3,7 +3,16 @@
  * If a playtest changes a number, change the GDD and this test together.
  */
 import { describe, expect, it } from 'vitest';
-import { arcMultiplier, enduranceMultiplier, rules, sizes, unitCost, unitMp, units } from './index';
+import {
+  arcMultiplier,
+  enduranceMultiplier,
+  generals,
+  rules,
+  sizes,
+  unitCost,
+  unitMp,
+  units,
+} from './index';
 
 describe('unit costs (GDD: Army building & generals)', () => {
   it('matches the cost table', () => {
@@ -52,14 +61,14 @@ describe('worked examples (GDD: Combat model, Draft balance tables)', () => {
     enduranceMultiplier(endurance) *
     (1 - infantry.frontDamageReduction);
 
-  it('fresh medium infantry into an infantry front on open ground deals about 13, 1.3 HP', () => {
-    expect(frontHit(infantry.endurance)).toBeCloseTo(13.2);
+  it('fresh medium infantry into an infantry front on open ground deals about 31, 3 HP', () => {
+    expect(frontHit(infantry.endurance)).toBeCloseTo(30.8);
     expect(frontHit(infantry.endurance) * rules.damage.steadyDamageSplit.melee.hp).toBeCloseTo(
-      1.32,
+      3.08,
     );
   });
 
-  it('two infantry units trading blows head-on: one breaks on turn 9', () => {
+  it('two infantry units trading blows head-on: one breaks on turn 4 (Nathan: at most 4)', () => {
     // Both tire at the same rate, so each hits softer every turn.
     let endurance = infantry.endurance;
     let turns = 0;
@@ -67,13 +76,13 @@ describe('worked examples (GDD: Combat model, Draft balance tables)', () => {
       endurance -= frontHit(endurance);
       turns++;
     }
-    expect(turns).toBe(9);
+    expect(turns).toBe(4);
   });
 
-  it('a fresh attack into the flank deals 33 per turn and breaks the target in 3 turns', () => {
+  it('a fresh attack into the flank deals 66 per turn and breaks the target in 2 turns', () => {
     const damage = infantry.melee * arc.flank * enduranceMultiplier(infantry.endurance);
-    expect(damage).toBeCloseTo(33);
-    expect(Math.round(infantry.endurance / damage)).toBe(3);
+    expect(damage).toBeCloseTo(66);
+    expect(Math.ceil(infantry.endurance / damage)).toBe(2);
   });
 
   it('volleys are the only attack that takes more HP than endurance (Nathan, 2026-12-11)', () => {
@@ -81,6 +90,7 @@ describe('worked examples (GDD: Combat model, Draft balance tables)', () => {
     expect(split.volley.hp).toBeGreaterThan(split.volley.endurance);
     expect(split.melee.hp).toBeLessThan(split.melee.endurance);
     expect(split.shock.hp).toBeLessThan(split.shock.endurance);
+    expect(split.shockRear.hp).toBeLessThan(split.shockRear.endurance);
   });
 
   it('a medium cavalry charge into a flank deals 45 shock', () => {
@@ -99,8 +109,8 @@ describe('timers (GDD: Timers & win conditions)', () => {
 });
 
 describe('unit powers and movement (GDD: Units, decided 2026-12-10)', () => {
-  it('infantry takes 40% less damage into its front; archers take x1.25 melee damage', () => {
-    expect(units.infantry.frontDamageReduction).toBe(0.4);
+  it('infantry takes 30% less damage into its front; archers take x1.25 melee damage', () => {
+    expect(units.infantry.frontDamageReduction).toBe(0.3);
     expect(units.archers.meleeDamageTaken).toBe(1.25);
   });
 
@@ -132,11 +142,12 @@ describe('morale is endurance (Nathan, 2026-12-11)', () => {
       melee: { endurance: 1.0, hp: 0.1 },
       volley: { endurance: 0.5, hp: 1.0 },
       shock: { endurance: 1.0, hp: 0.2 },
+      shockRear: { endurance: 1.0, hp: 0.5 },
     });
     expect(rules.volley.engagedTargetMultiplier).toBe(1.5);
     expect(rules.volley.notEngagedTargetMultiplier).toBe(0.5);
     expect(rules.endurance.events).toEqual({
-      friendlyRoutsWithin2: -10,
+      friendlyRoutsWithin2: -20,
       friendlyDestroyedWithin3: -10,
       disengaging: -10,
       attackedInFlank: 0,
@@ -145,5 +156,13 @@ describe('morale is endurance (Nathan, 2026-12-11)', () => {
     });
     expect(rules.rally.regainsEndurance).toBe(30);
     expect(rules.endurance.noRegenBelow).toBe(25);
+  });
+});
+
+describe('faster clashes (Nathan, 2026-12-11)', () => {
+  it('pins doubled melee, 30% infantry front cover and the Bulwark at 40%', () => {
+    expect([units.infantry.melee, units.archers.melee, units.cavalry.melee]).toEqual([40, 12, 32]);
+    expect(units.infantry.frontDamageReduction).toBe(0.3);
+    expect(generals.bulwark.buffs.frontDamageReduction.infantry).toBe(0.4);
   });
 });

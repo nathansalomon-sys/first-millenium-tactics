@@ -161,7 +161,7 @@ Spotted while reading the GDD for these tickets. Each needs a design decision be
 **Acceptance criteria**
 
 - [ ] The engine has typed `Unit` and `MatchState` models, and a function that creates the starting state from a map and its default armies.
-- [ ] A new unit's stats come from `src/data`: HP from its size, endurance 100, morale 70, MP from its type plus its size modifier, ammo for archers.
+- [ ] A new unit's stats come from `src/data`: HP from its size, endurance 100 (morale is endurance since 2026-12-11), MP from its type plus its size modifier, ammo for archers.
 - [ ] One hex holds at most one unit; setup rejects two units on the same hex.
 - [ ] The state is plain data: it survives being saved to JSON and loaded back unchanged.
 
@@ -279,16 +279,16 @@ Spotted while reading the GDD for these tickets. Each needs a design decision be
 
 - [ ] `resolveTurn` takes the state and both players' orders and returns a new state and an ordered list of events, without modifying the input.
 - [ ] Movement runs in ticks of 1 MP, so a unit with more MP covers more ground in the same turn.
-- [ ] When two units want the same hex in the same tick, initiative decides: higher morale first, then the smaller unit (fewer HP), then a seeded random roll. The loser stops in its previous hex.
+- [ ] When two units want the same hex in the same tick, initiative decides: higher endurance first (morale until 2026-12-11), then the smaller unit (fewer HP), then a seeded random roll. The loser stops in its previous hex.
 - [ ] A unit that moves next to an enemy stops.
 - [ ] The same state, orders and seed always give the same result.
 - [ ] Events record each step, stop and blocked move, in order.
 
 **Worked examples**
 
-- Two units one hex apart on either side of an empty hex both order a move into it. The one with morale 80 gets it; the one with morale 70 stays put.
-- Same setup, equal morale, one Small and one Large unit: the Small unit gets the hex.
-- Same setup, equal morale and size: the winner is decided by the seed, and re-running with the same seed gives the same winner.
+- Two units one hex apart on either side of an empty hex both order a move into it. The one with more endurance gets it; the other stays put.
+- Same setup, equal endurance, one Small and one Large unit: the Small unit gets the hex.
+- Same setup, equal endurance and size: the winner is decided by the seed, and re-running with the same seed gives the same winner.
 - A cavalry unit and an infantry unit are each 3 open steps from the same hex: both arrive on tick 3, so initiative decides.
 - A cavalry unit is 2 open steps from a hex. An infantry unit is also 2 steps away, but its first step is a woods hex (2 MP). The cavalry arrives first and takes the hex; the infantry stops in the woods.
 - A cavalry unit ordered 6 open steps and an infantry unit ordered 3 open steps, on paths that never meet, both finish their full moves in the same turn.
@@ -331,7 +331,7 @@ GDD → Combat model, Draft balance tables.
 GDD → Morale, engagement, rout & rally.
 
 - Engagement: when a unit counts as engaged, and the 1 MP limit.
-- Disengage order and its morale cost.
+- Disengage order and its endurance cost.
 - Morale events table.
 - Endurance regeneration and its conditions.
 - Rout triggers, automatic rout movement, damage to routing units, cornered units, leaving the map.
