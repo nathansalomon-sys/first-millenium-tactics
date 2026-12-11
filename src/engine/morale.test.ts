@@ -36,6 +36,23 @@ describe('routs and losses (GDD → Rout)', () => {
     expect(moraleOf([{ ...small, hp: 11.5 }]).get('A2').status).toBe('routing');
   });
 
+  it('the low-HP trigger fires only the first time a unit drops below 20%', () => {
+    const first = moraleOf([{ ...inf('A1', 2), hp: 15 }]);
+    expect(first.get('A1')).toMatchObject({ status: 'routing', lowHpRoutUsed: true });
+    // Already used: a steady unit at 15 HP fights on.
+    const later = moraleOf([{ ...inf('A1', 2), hp: 15, lowHpRoutUsed: true }]);
+    expect(later.get('A1').status).toBe('steady');
+  });
+
+  it('a unit rallied under 20% HP stays steady (recovery play)', () => {
+    let s = moraleOf([{ ...inf('A1', 2), hp: 15 }]).state;
+    s = moralePhase(s, []).state;
+    s = moralePhase(s, []).state; // second quiet turn: rallies
+    expect(unitById(s, 'A1').status).toBe('steady');
+    s = moralePhase(s, []).state;
+    expect(unitById(s, 'A1').status).toBe('steady');
+  });
+
   it('a unit at 0 HP is destroyed and leaves the board', () => {
     const r = moraleOf([{ ...inf('A1', 2), hp: 0, status: 'routing' }]);
     expect(r.get('A1').status).toBe('destroyed');
@@ -116,6 +133,34 @@ describe('morale events (GDD → Morale events)', () => {
     expect(moraleOf([low, inf('B1', 5)], [melee('B1', 'A1', 'rear')]).get('A1').morale).toBe(0);
     const high = { ...inf('B1', 5, 0, WEST), morale: 95 };
     expect(moraleOf([{ ...inf('A1', 4), endurance: 0 }, high]).get('B1').morale).toBe(100);
+  });
+});
+
+describe('panic (decided 2026-12-11)', () => {
+  it('a steady unit whose morale ends the turn below 20 routs', () => {
+    const r = moraleOf(
+      [{ ...inf('A1', 2), morale: 25 }, inf('B1', 3)],
+      [melee('B1', 'A1', 'rear')],
+    );
+    expect(r.get('A1').morale).toBe(15);
+    expect(r.get('A1').status).toBe('routing');
+    expect(r.events).toContainEqual({ kind: 'routed', unitId: 'A1', cause: 'panic' });
+    const holds = moraleOf(
+      [{ ...inf('A1', 2), morale: 30 }, inf('B1', 3)],
+      [melee('B1', 'A1', 'rear')],
+    );
+    expect(holds.get('A1')).toMatchObject({ morale: 20, status: 'steady' });
+  });
+
+  it('a panic rout shakes nearby friends, who panic at the next check, not the same turn', () => {
+    const first = moraleOf([
+      { ...inf('A1', 2), morale: 15 },
+      { ...inf('A2', 3), morale: 25 },
+    ]);
+    expect(first.get('A1').status).toBe('routing');
+    expect(first.get('A2')).toMatchObject({ morale: 15, status: 'steady' });
+    const next = moralePhase(first.state, []);
+    expect(unitById(next.state, 'A2').status).toBe('routing');
   });
 });
 
