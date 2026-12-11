@@ -22,7 +22,8 @@
     "steadyDamageSplit": {
       "melee": { "endurance": 1.0, "hp": 0.1 },
       "volley": { "endurance": 0.5, "hp": 1.0 },
-      "shock": { "endurance": 1.0, "hp": 0.2 }
+      "shock": { "endurance": 1.0, "hp": 0.2 },
+      "shockRear": { "endurance": 1.0, "hp": 0.5 }
     }
   },
   "turning": {
@@ -61,7 +62,7 @@
     "regenPerTurn": 5,
     "noRegenBelow": 25,
     "events": {
-      "friendlyRoutsWithin2": -10,
+      "friendlyRoutsWithin2": -20,
       "friendlyDestroyedWithin3": -10,
       "disengaging": -10,
       "attackedInFlank": 0,

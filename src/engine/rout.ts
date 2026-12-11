@@ -6,7 +6,9 @@
  * shortest way to its own map edge, the edge nearest its deployment zone.
  * Each step must bring it closer to that edge and must not end next to a
  * steady enemy; among such steps it prefers the one farthest from the nearest
- * enemy. A unit on its edge with MP left runs off the map and is gone, its
+ * enemy. Its first step each turn is always allowed, whatever the hex costs,
+ * as with disengaging (Nathan, 2026-12-11), so a slow unit is never stuck in
+ * front of woods. A unit on its edge with MP left runs off the map and is gone, its
  * remaining HP lost. A routing unit that cannot take even its first step is
  * cornered: it stays put, and in melee it strikes the weakest adjacent enemy
  * in any arc at ×0.25 (decided 2026-12-10, see src/engine/melee.ts).
@@ -115,13 +117,14 @@ export function routPhase(state: MatchState): TurnResult {
         }
         break;
       }
-      const next = bestStep(now, unit, home, here, mp);
+      // The first step is always affordable; it then uses up the turn's MP.
+      const next = bestStep(now, unit, home, here, steps === 0 ? Infinity : mp);
       if (next === null) break;
       const side = directionTo(unit.position, next.hex)!;
       const facing = facingAfterStep(unit.facing, side);
       events.push({ kind: 'fled', unitId: id, from: unit.position, to: next.hex, facing });
       unit = { ...unit, position: next.hex, facing };
-      mp -= next.cost;
+      mp = steps === 0 ? Math.max(0, mp - next.cost) : mp - next.cost;
       steps++;
       units = units.map((u) => (u.id === id ? unit : u));
     }

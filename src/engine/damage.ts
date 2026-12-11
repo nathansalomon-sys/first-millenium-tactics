@@ -154,14 +154,19 @@ export function rollSpread(rng: RngState): Roll<number> {
  * Where damage lands (GDD → Combat model). A steady unit splits it between
  * endurance and HP by attack kind: melee and shock mostly wear endurance down,
  * while arrows thin the ranks, so volleys are the only attack that takes more
- * HP than endurance (Nathan, 2026-12-11). A routing unit takes it all on HP.
+ * HP than endurance (Nathan, 2026-12-11). A charge into the rear sends half
+ * its shock to HP. A routing unit takes it all on HP.
  * Neither goes below 0.
  */
-export function applyDamage(unit: Unit, kind: AttackKind, amount: number): Unit {
+export function applyDamage(unit: Unit, kind: AttackKind, amount: number, arc?: Arc): Unit {
   if (unit.status === 'routing') {
     return { ...unit, hp: Math.max(0, unit.hp - amount) };
   }
-  const split = rules.damage.steadyDamageSplit[kind];
+  // A charge into the rear spells doom: half of it reaches HP (Nathan, 2026-12-11).
+  const split =
+    kind === 'shock' && arc === 'rear'
+      ? rules.damage.steadyDamageSplit.shockRear
+      : rules.damage.steadyDamageSplit[kind];
   return {
     ...unit,
     endurance: Math.max(0, unit.endurance - amount * split.endurance),

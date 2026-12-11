@@ -37,6 +37,34 @@ describe('where routing units run (decided 2026-12-10: home edge first)', () => 
     expect(kinds(events, 'A1').filter((k) => k === 'fled')).toHaveLength(2);
   });
 
+  it('can always take one step toward home, whatever the hex costs (Nathan, 2026-12-11)', () => {
+    // A woods column at col 3 across the whole map. A Large router flees with 1 MP,
+    // and woods cost 2: it still gets through, one hex a turn.
+    const woods = loadMap({
+      id: 'woods-wall',
+      name: 'Woods wall',
+      width: 11,
+      height: 3,
+      budget: 1000,
+      terrain: ['...w.......', '...w.......', '...w.......'],
+      elevation: ['00000000000', '00000000000', '00000000000'],
+      zones: ['A.........B', 'A.........B', 'A.........B'],
+      defaultArmy: {
+        A: [{ type: 'infantry', size: 'medium', col: 0, row: 0, facing: EAST }],
+        B: [{ type: 'infantry', size: 'medium', col: 10, row: 0, facing: WEST }],
+      },
+    } satisfies MapFile);
+    const large = routing(createUnit('A1', 'A', 'infantry', 'large', at(4, 1), WEST));
+    expect(routMp(large)).toBe(1);
+    let s = match(woods, [large]);
+    let r = resolveTurn(s, [], []);
+    expect(axialToOffset(unitById(r.state, 'A1').position).col).toBe(3); // into the woods
+    expect(kinds(r.events, 'A1')).not.toContain('cornered');
+    s = r.state;
+    r = resolveTurn(s, [], []);
+    expect(axialToOffset(unitById(r.state, 'A1').position).col).toBe(2); // and out again
+  });
+
   it('runs off the map from its home edge and is gone', () => {
     const s = match(lane(), [routing(inf('A1', 1)), inf('B1', 9, 1, WEST)]);
     const { state, events } = resolveTurn(s, [], []);

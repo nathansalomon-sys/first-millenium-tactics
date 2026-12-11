@@ -5,12 +5,12 @@
     "baseCost": 100,
     "endurance": 100,
     "mp": 3,
-    "melee": 20,
+    "melee": 40,
     "shock": 12,
     "chargeMinHexes": 1,
     "volley": null,
     "vision": 4,
-    "frontDamageReduction": 0.4,
+    "frontDamageReduction": 0.3,
     "meleeDamageTaken": 1.0
   },
   "archers": {
@@ -19,7 +19,7 @@
     "baseCost": 90,
     "endurance": 100,
     "mp": 3,
-    "melee": 6,
+    "melee": 12,
     "shock": 0,
     "chargeMinHexes": null,
     "volley": {
@@ -38,7 +38,7 @@
     "baseCost": 160,
     "endurance": 100,
     "mp": 6,
-    "melee": 16,
+    "melee": 32,
     "shock": 30,
     "chargeMinHexes": 2,
     "volley": null,
