@@ -27,6 +27,11 @@ export interface Unit {
   readonly status: UnitStatus;
   /** While routing: turns in a row it has not been attacked or shot (GDD → Rally). */
   readonly quietTurns: number;
+  /**
+   * True once the unit has dropped below 20% HP: the low-HP rout trigger fires
+   * only that first time, so a rallied unit can fight on (Nathan, 2026-12-11).
+   */
+  readonly lowHpRoutUsed: boolean;
   /** Repeated when the player gives this unit no new order. */
   readonly lastOrder: Order | null;
 }
@@ -65,6 +70,7 @@ export function createUnit(
     ammo: t.volley?.ammo ?? 0,
     status: 'steady',
     quietTurns: 0,
+    lowHpRoutUsed: false,
     lastOrder: null,
   };
 }
