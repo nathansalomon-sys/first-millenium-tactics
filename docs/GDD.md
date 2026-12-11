@@ -199,9 +199,11 @@ Units commit by engaging, break when endurance runs out, and can recover if left
 | Attacked in the rear this turn              | −10           |
 | An adjacent enemy unit routs                | +10           |
 
+Flank and rear hits count per attacking enemy unit, volleys included, so a unit hit in the flank by two enemies loses 10. One attacker that hits twice in a turn (shock, then melee) counts once, at its worst arc (decided 2026-12-10). Each rout or loss nearby counts on its own.
+
 **Endurance regen.** Units gain +5 endurance per turn if they were neither engaged nor shot that turn, and none if their morale is below 25.
 
-**Rout.** A unit routs when its endurance reaches 0 or its HP drops below 20% of its starting HP. A routing unit:
+**Rout.** A unit routs when its endurance reaches 0, its HP drops below 20% of its starting HP (only the first time it does, so a rallied unit can fight on; Nathan, 2026-12-11), or its morale ends the turn below 20 (panic, decided 2026-12-11; the threshold is a first value to tune). A panic rout applies the usual rout morale events at once, so panic can spread to neighbours, who rout at the next turn's check if they fall below 20. A routing unit:
 
 - leaves the player's control;
 - flees automatically with MP −1 (minimum 1), away from the nearest visible enemy and toward its own deployment edge;

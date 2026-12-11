@@ -21,8 +21,14 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 | Size names       | `small`, `medium`, `large` in `src/data/sizes.json` | The GDD's MVP scope says "light, medium, heavy"; its tables say Small, Medium, Large. |
 | Data file shapes | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                            |
 
+## 2026-12-11
+
+- **Low-HP rout fires only once** (Nathan). The under-20% HP rout trigger fires only the first time a unit drops below 20% HP, so a unit rallied below 20% stays steady and recovery play stays possible (tracked per unit as `lowHpRoutUsed`). It still routs again at endurance 0 or from panic. GDD updated.
+- **Panic can rout a unit** (Nathan, from the PR 35 balance pass: a friend's rout cost neighbours only about 5% damage, so morale never decided anything). A steady unit whose morale ends the turn below 20 routs (`rules.rout.panicBelowMorale`; 20 is a first value to tune). Its rout applies the usual morale events at once; units those push below 20 rout at the next turn's check, so panic spreads turn by turn rather than wiping a line in one turn (engineering reading to confirm). GDD updated.
+
 ## 2026-12-10
 
+- **Flank and rear morale hits count per attacker** (Nathan). Every enemy unit that hits a unit's flank or rear in a turn costs it morale (−5 flank, −10 rear), volleys included. One attacker that hits twice in a turn (shock, then melee) counts once, at its worst arc (engineering reading). Engineering choices to confirm: a destroyed unit triggers only "friendly destroyed within 3", not the rout events.
 - **Order menu and incomplete-orders check** (Nathan, UI). Tapping your unit opens a small menu of the orders it can take (Move, Face, Attack, Shoot, Disengage, Hold); the board then highlights only what that order can tap. Confirming while some units have no new order asks first, since those units repeat last turn's order or hold.
 - **Disengage** (Nathan). The unit backs away 1 hex keeping its facing, into any passable hex no enemy is next to, whatever its MP cost (woods and uphill included). Why: a 1 MP limit would be confusing and too unforgiving for new players. Engaged units cannot Move; they turn in place or disengage. A blocked disengage (friend still in the hex) costs no morale (engineering choice: the morale is the price of actually leaving). GDD updated.
 - **Volleys against engaged units** (Nathan). A shield wall free to watch for arrows holds: archers keep Volley 8 and infantry keeps its 0.40 front reduction, so 6 front volleys leave it Fresh. A unit engaged in melee takes ×1.5 volley damage (`rules.volley.engagedTargetMultiplier`; the number is an engineering pick to tune), so 6 front volleys from 2 hexes leave engaged infantry Worn (about 52). GDD playtest target updated.

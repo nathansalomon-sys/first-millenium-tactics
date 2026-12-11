@@ -24,6 +24,13 @@ export interface Unit {
   /** Volleys left; 0 for units that cannot shoot. */
   readonly ammo: number;
   readonly status: UnitStatus;
+  /** While routing: turns in a row it has not been attacked or shot (GDD → Rally). */
+  readonly quietTurns: number;
+  /**
+   * True once the unit has dropped below 20% HP: the low-HP rout trigger fires
+   * only that first time, so a rallied unit can fight on (Nathan, 2026-12-11).
+   */
+  readonly lowHpRoutUsed: boolean;
   /** Repeated when the player gives this unit no new order. */
   readonly lastOrder: Order | null;
 }
@@ -57,6 +64,8 @@ export function createUnit(
     morale: t.startingMorale,
     ammo: t.volley?.ammo ?? 0,
     status: 'steady',
+    quietTurns: 0,
+    lowHpRoutUsed: false,
     lastOrder: null,
   };
 }
@@ -92,5 +101,10 @@ export function checkUnits(state: MatchState): MatchState {
 
 export function unitAt(state: MatchState, h: Hex): Unit | undefined {
   const key = hexKey(h);
-  return state.units.find((u) => hexKey(u.position) === key);
+  return state.units.find((u) => isOnBoard(u) && hexKey(u.position) === key);
+}
+
+/** Steady and routing units stand on the board; destroyed and fled ones are gone. */
+export function isOnBoard(u: Pick<Unit, 'status'>): boolean {
+  return u.status === 'steady' || u.status === 'routing';
 }

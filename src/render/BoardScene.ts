@@ -16,7 +16,7 @@ import { DIRECTIONS, type Hex, axialToOffset, neighbor, offsetToAxial } from '..
 import { type GameMap, type MapFile, type PlayerId, cellAt, isOnMap, loadMap } from '../engine/map';
 import type { Order } from '../engine/orders';
 import type { TurnEvent } from '../engine/resolve';
-import { type MatchState, type Unit, createMatch, unitAt } from '../engine/unit';
+import { type MatchState, type Unit, createMatch, isOnBoard, unitAt } from '../engine/unit';
 import {
   type Loop,
   type Phase,
@@ -442,6 +442,7 @@ export class BoardScene extends Phaser.Scene {
     this.tokens.clear();
     const selected = selectedUnit(this.match, this.plan);
     for (const base of this.shown.units) {
+      if (!isOnBoard(base)) continue; // destroyed or fled
       const moved = this.override.get(base.id);
       const unit: Unit = moved === undefined ? base : { ...base, facing: moved.facing };
       const c = moved?.point ?? this.hexPoint(unit.position);

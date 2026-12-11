@@ -441,7 +441,7 @@ const FACING_NAMES = ['SE', 'S', 'SW', 'NW', 'N', 'NE'] as const;
 export function describeUnit(unit: Unit): string {
   const owner = unit.owner === 'A' ? 'Blue' : 'Red';
   const parts = [
-    owner,
+    unit.status === 'routing' ? `${owner} (routing)` : owner,
     `${sizes[unit.size].name} ${units[unit.type].name}`,
     `HP ${unit.hp}`,
     `End ${unit.endurance}`,
