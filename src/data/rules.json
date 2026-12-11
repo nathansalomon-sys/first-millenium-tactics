@@ -17,9 +17,13 @@
   "damage": {
     "arcMultiplier": { "front": 1.0, "flank": 1.5, "rear": 2.0 },
     "cavalryArcMultiplier": { "front": 1.0, "flank": 2.0, "rear": 2.5 },
-    "moraleMultiplier": { "base": 0.75, "perMoralePoint": 0.005 },
+    "enduranceMultiplier": { "base": 0.75, "perEndurancePoint": 0.0035 },
     "randomSpread": { "min": 0.85, "max": 1.15 },
-    "bleedToHpWhileSteady": { "melee": 0.1, "volley": 0.05, "shock": 0.2 }
+    "steadyDamageSplit": {
+      "melee": { "endurance": 1.0, "hp": 0.1 },
+      "volley": { "endurance": 0.5, "hp": 1.0 },
+      "shock": { "endurance": 1.0, "hp": 0.2 }
+    }
   },
   "turning": {
     "mpPerStep": 1,
@@ -44,35 +48,30 @@
     "rangeFalloff": { "2": 1.0, "3": 0.8, "4": 0.6 },
     "friendlyUnitsBlock": false,
     "hitsFriendlyUnits": true,
-    "engagedTargetMultiplier": 1.5
+    "engagedTargetMultiplier": 1.5,
+    "notEngagedTargetMultiplier": 0.5
   },
   "engagement": {
     "engagedMp": 1,
-    "disengageDistance": 1,
-    "disengageMoraleCost": 10
-  },
-  "morale": {
-    "min": 0,
-    "max": 100,
-    "events": {
-      "friendlyRoutsWithin2": -10,
-      "friendlyDestroyedWithin3": -10,
-      "disengaging": -10,
-      "attackedInFlank": -5,
-      "attackedInRear": -10,
-      "adjacentEnemyRouts": 10
-    }
+    "disengageDistance": 1
   },
   "endurance": {
     "min": 0,
     "max": 100,
     "regenPerTurn": 5,
-    "noRegenBelowMorale": 25
+    "noRegenBelow": 25,
+    "events": {
+      "friendlyRoutsWithin2": -10,
+      "friendlyDestroyedWithin3": -10,
+      "disengaging": -10,
+      "attackedInFlank": 0,
+      "attackedInRear": -10,
+      "adjacentEnemyRouts": 10
+    }
   },
   "rout": {
     "atEndurance": 0,
     "belowHpFraction": 0.2,
-    "panicBelowMorale": 20,
     "mpModifier": -1,
     "minMp": 1,
     "corneredDamageMultiplier": 0.25,
@@ -80,8 +79,7 @@
   },
   "rally": {
     "turnsWithoutBeingAttacked": 2,
-    "returnsAtEndurance": 30,
-    "returnsAtMorale": 40
+    "regainsEndurance": 30
   },
   "visibility": {
     "enduranceBands": { "freshAbove": 66, "shakenBelow": 33 }

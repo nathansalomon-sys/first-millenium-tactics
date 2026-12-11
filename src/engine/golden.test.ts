@@ -1,8 +1,7 @@
 /**
  * Golden scenarios: the GDD's playtest targets (GDD → Combat model, backlog
  * M4), played through the real turn resolution over many seeds. "Breaks"
- * means endurance reaches 0, which is when a unit routs (rout itself arrives
- * with milestone M5).
+ * means the unit routs, which happens when its endurance reaches 0.
  */
 import { describe, expect, it } from 'vitest';
 import { rules } from '../data';
@@ -14,11 +13,11 @@ import { type MatchState, createUnit } from './unit';
 const N: Facing = 4;
 const SEEDS = Array.from({ length: 100 }, (_, i) => i + 1);
 
-/** Turns until `id`'s endurance reaches 0, with everyone holding. */
+/** Turns until `id` routs, with everyone holding. */
 function turnsToBreak(start: MatchState, id: string): number {
   let s = start;
   let turns = 0;
-  while (unitById(s, id).endurance > 0 && turns < 50) {
+  while (unitById(s, id).status === 'steady' && turns < 50) {
     s = resolveTurn(s, [], []).state;
     turns++;
   }
@@ -59,7 +58,7 @@ describe('golden scenarios (GDD playtest targets)', () => {
     }
   });
 
-  it('a Medium cavalry flank charge plus one round of melee leaves the target Shaken, not broken', () => {
+  it('a fresh Medium cavalry flank charge plus one round of melee leaves infantry Shaken, not broken', () => {
     const shaken = rules.visibility.enduranceBands.shakenBelow;
     let broken = 0;
     for (const seed of SEEDS) {
@@ -68,14 +67,15 @@ describe('golden scenarios (GDD playtest targets)', () => {
       const { state } = resolveTurn(match(lane(), [cav, inf], seed), [moveAlong(cav, 5)], []);
       const left = unitById(state, 'B1');
       expect(left.endurance).toBeLessThan(shaken);
-      if (left.endurance <= 0) broken++;
+      if (left.status !== 'steady') broken++;
     }
     // Shock 60 + melee about 35 (±15%) = about 95: a top roll can still break it.
+    // A flank hit costs no extra endurance (Nathan, 2026-12-11).
     expect(broken).toBeLessThanOrEqual(10);
   });
 
-  it('six volleys at an infantry front: shields hold if it is free, it ends Worn if engaged', () => {
-    const { freshAbove, shakenBelow } = rules.visibility.enduranceBands;
+  it('six volleys at an infantry front: a free shield wall blocks most, an engaged one loses about half its men', () => {
+    const { freshAbove } = rules.visibility.enduranceBands;
     for (const seed of SEEDS) {
       const archers = createUnit('A1', 'A', 'archers', 'medium', at(2, 1), EAST);
       const inf = createUnit('B1', 'B', 'infantry', 'medium', at(4, 1), WEST);
@@ -89,19 +89,22 @@ describe('golden scenarios (GDD playtest targets)', () => {
       };
       for (const engaged of [false, true]) {
         let s = match(lane(), engaged ? [archers, inf, fighter] : [archers, inf], seed);
-        let taken = 0;
         for (let turn = 0; turn < 6; turn++) {
-          const r = resolveTurn(s, [{ kind: 'volley', unitId: 'A1', target: inf.position }], []);
-          for (const e of r.events)
-            if (e.kind === 'volley' && e.targetId === 'B1') taken += e.amount;
-          s = r.state;
+          s = resolveTurn(s, [{ kind: 'volley', unitId: 'A1', target: inf.position }], []).state;
+          // Endurance is capped at 100 each turn, so top the fighter back up.
+          s = { ...s, units: s.units.map((u) => (u.id === 'A2' ? { ...u, endurance: 1e6 } : u)) };
         }
-        const left = 100 - taken; // endurance lost to the volleys alone
+        const left = unitById(s, 'B1');
+        // Arrows take more HP than endurance (Nathan, 2026-12-11).
+        expect(left.endurance).toBeGreaterThan(freshAbove);
+        expect(100 - left.hp).toBeGreaterThan(100 - left.endurance);
         if (engaged) {
-          expect(left).toBeGreaterThanOrEqual(shakenBelow);
-          expect(left).toBeLessThanOrEqual(freshAbove);
+          // It can't watch for arrows: about half its men are lost.
+          expect(left.hp).toBeGreaterThanOrEqual(40);
+          expect(left.hp).toBeLessThanOrEqual(65);
         } else {
-          expect(left).toBeGreaterThan(freshAbove);
+          // A shield wall free to watch for arrows blocks most of it (Nathan, 2026-12-11).
+          expect(left.hp).toBeGreaterThan(80);
         }
       }
     }

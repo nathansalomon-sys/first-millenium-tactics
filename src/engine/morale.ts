@@ -1,23 +1,24 @@
 /**
  * Morale & status (GDD → Resolution phases → 6; Morale, engagement, rout &
- * rally). Runs after melee, in this order:
+ * rally). Morale and endurance are one stat, endurance (Nathan, 2026-12-11).
+ * Runs after melee, in this order:
  *
  * 1. Routs and losses. A steady unit routs when its endurance reaches 0 or its
- *    HP drops below 20% of its starting HP; the HP trigger fires only the
- *    first time (Nathan, 2026-12-11), so a rallied unit can fight on. Any unit
- *    at 0 HP is destroyed.
- * 2. Morale events, from the morale events table. Then panic (decided
- *    2026-12-11): a steady unit whose morale is now below 20 routs too, and
- *    its rout applies the usual rout morale events at once. Those can push
- *    more units under 20, but they panic only at the next turn's check, so
- *    panic spreads turn by turn. Each enemy unit that hit a
- *    unit's flank or rear this turn counts on its own, volleys included; one
- *    attacker that hits twice (shock, then melee) counts once, at its worst
- *    arc (decided 2026-12-10).
+ *    HP drops below 20% of its starting HP. The HP trigger fires only the
+ *    first time a unit drops below 20%, and is used up if that happens while
+ *    it is already routing (Nathan, 2026-12-11). Any unit at 0 HP is destroyed.
+ * 2. Morale events, from the morale events table, all taken off (or added to)
+ *    the endurance of steady units. Each enemy unit that hit a unit's flank or rear this turn
+ *    counts on its own, volleys included; one attacker that hits twice (shock,
+ *    then melee) counts once, at its worst arc (decided 2026-12-10). A steady
+ *    unit that these events bring to 0 endurance routs now, and its rout
+ *    applies the usual rout events at once; units those push to 0 rout at the
+ *    next turn's check, so a collapse spreads turn by turn.
  * 3. Rally. A unit that was already routing and has now gone 2 turns in a row
- *    without being attacked or shot rallies at endurance 30 and morale 40.
+ *    without being attacked or shot (friendly fire included) rallies and
+ *    regains 30 endurance.
  * 4. Endurance regen. A steady unit that was neither engaged nor shot this
- *    turn gains 5 endurance, unless its morale is below 25.
+ *    turn gains 5 endurance, unless its endurance is below 25.
  *
  * Every change is computed from the state after melee and applied together.
  */
@@ -39,7 +40,7 @@ export type StatusEvent =
   | {
       readonly kind: 'routed';
       readonly unitId: string;
-      readonly cause: 'endurance' | 'hp' | 'panic';
+      readonly cause: 'endurance' | 'hp';
     }
   | { readonly kind: 'destroyed'; readonly unitId: string }
   | {
@@ -74,6 +75,9 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
       fought.add(e.unitId);
       fought.add(e.targetId);
     }
+    // Only enemy attackers shake a unit's flank or rear (GDD → Morale events); a
+    // friendly volley landing in its own side's hex still hurts, but costs nothing extra.
+    if (byId.get(e.unitId)?.owner === byId.get(e.targetId)?.owner) continue;
     const arcs = worstArc.get(e.targetId) ?? new Map<string, Arc>();
     const before = arcs.get(e.unitId);
     if (before === undefined || ARC_RANK[e.arc] > ARC_RANK[before]) arcs.set(e.unitId, e.arc);
@@ -105,20 +109,20 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
       }
     }
   }
-  const standing = (id: string): boolean => {
-    const s = status.get(id);
-    return s === 'steady' || s === 'routing';
-  };
+  // Morale events only reach units still in the fight: a routing unit is
+  // already broken, and its endurance comes back when it rallies.
+  const steady = (id: string): boolean => status.get(id) === 'steady';
 
-  // 2. Morale events.
-  const moraleChange = new Map<string, number>();
+  // 2. Morale events, taken off endurance.
+  const eventChange = new Map<string, number>();
   const add = (unitId: string, cause: MoraleCause, sourceId: string): void => {
-    const change = rules.morale.events[cause];
-    moraleChange.set(unitId, (moraleChange.get(unitId) ?? 0) + change);
+    const change: number = rules.endurance.events[cause];
+    if (change === 0) return; // a flank hit costs nothing extra (Nathan, 2026-12-11)
+    eventChange.set(unitId, (eventChange.get(unitId) ?? 0) + change);
     events.push({ kind: 'morale', unitId, change, cause, sourceId });
   };
   for (const id of ids) {
-    if (!standing(id)) continue;
+    if (!steady(id)) continue;
     const arcs = worstArc.get(id);
     if (arcs === undefined) continue;
     for (const attacker of [...arcs.keys()].sort()) {
@@ -129,7 +133,7 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
   }
   const nearby = (source: Unit, within: number, sameSide: boolean): string[] =>
     ids.filter((id) => {
-      if (id === source.id || !standing(id)) return false;
+      if (id === source.id || !steady(id)) return false;
       const u = byId.get(id)!;
       return (
         (u.owner === source.owner) === sameSide &&
@@ -147,49 +151,50 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
       add(friend, 'friendlyDestroyedWithin3', id);
   }
 
-  // Panic: steady units now below the morale threshold rout as well.
-  const panicked = ids.filter((id) => {
+  // Steady units these events have worn down to 0 endurance rout as well.
+  const enduranceAfter = (u: Unit): number =>
+    clamp(u.endurance + (eventChange.get(u.id) ?? 0), rules.endurance);
+  const broken = ids.filter((id) => {
     const u = byId.get(id)!;
     if (u.status !== 'steady' || status.get(id) !== 'steady') return false;
-    return (
-      clamp(u.morale + (moraleChange.get(id) ?? 0), rules.morale) < rules.rout.panicBelowMorale
-    );
+    return enduranceAfter(u) <= rules.rout.atEndurance;
   });
-  for (const id of panicked) {
+  for (const id of broken) {
     status.set(id, 'routing');
-    events.push({ kind: 'routed', unitId: id, cause: 'panic' });
+    events.push({ kind: 'routed', unitId: id, cause: 'endurance' });
   }
-  for (const id of panicked) routEvents(id);
+  for (const id of broken) routEvents(id);
 
   // 3 and 4: rally, then endurance regen.
   const units = state.units.map((unit): Unit => {
     const u = lowHp(unit) && !unit.lowHpRoutUsed ? { ...unit, lowHpRoutUsed: true } : unit;
     const now = status.get(u.id)!;
     if (now === 'destroyed') return { ...u, status: now };
-    const morale = clamp(u.morale + (moraleChange.get(u.id) ?? 0), rules.morale);
+    const afterEvents = enduranceAfter(u);
     if (now === 'routing') {
-      if (u.status !== 'routing') return { ...u, status: now, morale, quietTurns: 0 };
+      if (u.status !== 'routing')
+        return { ...u, status: now, endurance: afterEvents, quietTurns: 0 };
       const quietTurns = attacked.has(u.id) ? 0 : u.quietTurns + 1;
-      if (quietTurns < rules.rally.turnsWithoutBeingAttacked) return { ...u, morale, quietTurns };
+      if (quietTurns < rules.rally.turnsWithoutBeingAttacked)
+        return { ...u, endurance: afterEvents, quietTurns };
       events.push({ kind: 'rallied', unitId: u.id });
       return {
         ...u,
         status: 'steady',
-        endurance: rules.rally.returnsAtEndurance,
-        morale: rules.rally.returnsAtMorale,
+        endurance: clamp(afterEvents + rules.rally.regainsEndurance, rules.endurance),
         quietTurns: 0,
         lastOrder: null,
       };
     }
     if (now !== 'steady') return u;
     const engaged = fought.has(u.id) || isEngaged(state, u);
-    const canRegen = !engaged && !shot.has(u.id) && morale >= rules.endurance.noRegenBelowMorale;
+    const canRegen = !engaged && !shot.has(u.id) && afterEvents >= rules.endurance.noRegenBelow;
     const endurance = canRegen
-      ? Math.min(rules.endurance.max, u.endurance + rules.endurance.regenPerTurn)
-      : u.endurance;
-    if (endurance > u.endurance)
-      events.push({ kind: 'recovered', unitId: u.id, amount: endurance - u.endurance });
-    return { ...u, morale, endurance };
+      ? Math.min(rules.endurance.max, afterEvents + rules.endurance.regenPerTurn)
+      : afterEvents;
+    if (endurance > afterEvents)
+      events.push({ kind: 'recovered', unitId: u.id, amount: endurance - afterEvents });
+    return { ...u, endurance };
   });
 
   return { state: { ...state, units }, events };

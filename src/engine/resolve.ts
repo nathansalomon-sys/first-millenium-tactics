@@ -13,7 +13,7 @@
  * - a unit may enter a hex another unit leaves in the same tick, but two
  *   units trying to swap hexes both stop;
  * - when several units want the same hex in the same tick, initiative decides:
- *   higher morale, then fewer HP, then a seeded roll; losers stop where they are;
+ *   higher endurance, then fewer HP, then a seeded roll; losers stop where they are;
  * - a unit that cannot enter its next hex stops for the rest of the turn;
  * - when two enemies become adjacent, both stop; each counts as charging if it
  *   had already moved its charge distance.
@@ -59,10 +59,10 @@ export type TurnEvent =
     }
   | { readonly kind: 'turned'; readonly unitId: string; readonly facing: Facing }
   | {
-      /** The unit stepped away from the enemy and lost morale (GDD → Disengage). */
+      /** The unit stepped away from the enemy and lost endurance (GDD → Disengage). */
       readonly kind: 'disengaged';
       readonly unitId: string;
-      readonly moraleChange: number;
+      readonly enduranceChange: number;
     }
   | VolleyEvent
   | ShockEvent
@@ -84,7 +84,7 @@ interface Mover {
   moved: number;
   stopped: boolean;
   finalFacing: Facing | null;
-  /** Disengaging: never counts as a charge, and costs morale if the step succeeds. */
+  /** Disengaging: never counts as a charge, and costs endurance if the step succeeds. */
   disengaging: boolean;
 }
 
@@ -292,14 +292,15 @@ function movementPhase(
     }
   }
 
-  // Disengaging costs morale, once the step has been taken.
-  const moraleLoss = new Map<string, number>();
+  // Disengaging costs endurance, once the step has been taken.
+  const enduranceLoss = new Map<string, number>();
   for (const m of movers) {
     if (!m.disengaging || m.moved === 0) continue;
     const unit = byId.get(m.id)!;
-    const change = clampMorale(unit.morale + rules.morale.events.disengaging) - unit.morale;
-    moraleLoss.set(m.id, change);
-    events.push({ kind: 'disengaged', unitId: m.id, moraleChange: change });
+    const change =
+      clampEndurance(unit.endurance + rules.endurance.events.disengaging) - unit.endurance;
+    enduranceLoss.set(m.id, change);
+    events.push({ kind: 'disengaged', unitId: m.id, enduranceChange: change });
   }
 
   const given = new Map(orders.map((o) => [o.unitId, o]));
@@ -309,7 +310,7 @@ function movementPhase(
       ...u,
       position: pos.get(u.id)!,
       facing: facing.get(u.id)!,
-      morale: u.morale + (moraleLoss.get(u.id) ?? 0),
+      endurance: u.endurance + (enduranceLoss.get(u.id) ?? 0),
       lastOrder: given.get(u.id) ?? u.lastOrder,
     })),
     rng,
@@ -317,8 +318,8 @@ function movementPhase(
   return { state: next, events };
 }
 
-function clampMorale(m: number): number {
-  return Math.min(rules.morale.max, Math.max(rules.morale.min, m));
+function clampEndurance(e: number): number {
+  return Math.min(rules.endurance.max, Math.max(rules.endurance.min, e));
 }
 
 function active(m: Mover): boolean {
@@ -339,7 +340,7 @@ function addPair(map: Map<string, Set<string>>, a: string, b: string): void {
 }
 
 /**
- * Orders contenders for one hex: higher morale first, then fewer HP, then a
+ * Orders contenders for one hex: higher endurance first, then fewer HP, then a
  * seeded roll. Rolls are drawn in unit-id order so the result never depends
  * on the order units are listed in.
  */
@@ -358,7 +359,7 @@ function rankByInitiative(
   const order = [...contenders].sort((a, b) => {
     const ua = byId.get(a.id)!;
     const ub = byId.get(b.id)!;
-    return ub.morale - ua.morale || ua.hp - ub.hp || rolls.get(b.id)! - rolls.get(a.id)!;
+    return ub.endurance - ua.endurance || ua.hp - ub.hp || rolls.get(b.id)! - rolls.get(a.id)!;
   });
   return { order, rng: r };
 }

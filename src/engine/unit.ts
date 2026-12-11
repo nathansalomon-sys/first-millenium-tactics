@@ -20,7 +20,6 @@ export interface Unit {
   readonly facing: Facing;
   readonly hp: number;
   readonly endurance: number;
-  readonly morale: number;
   /** Volleys left; 0 for units that cannot shoot. */
   readonly ammo: number;
   readonly status: UnitStatus;
@@ -61,7 +60,6 @@ export function createUnit(
     facing,
     hp: sizes[size].hp,
     endurance: t.endurance,
-    morale: t.startingMorale,
     ammo: t.volley?.ammo ?? 0,
     status: 'steady',
     quietTurns: 0,

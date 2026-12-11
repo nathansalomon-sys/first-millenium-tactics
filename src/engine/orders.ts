@@ -52,7 +52,7 @@ export interface VolleyOrder {
 
 /**
  * An engaged unit steps 1 hex away into a hex no enemy is next to, and loses
- * morale (GDD → Disengage). It keeps its facing, backing away.
+ * endurance (GDD → Disengage). It keeps its facing, backing away.
  */
 export interface DisengageOrder {
   readonly kind: 'disengage';
