@@ -49,7 +49,7 @@ export function shockPhase(state: MatchState, movement: readonly TurnEvent[]): T
   const units = state.units.map((u) =>
     events
       .filter((e) => e.targetId === u.id)
-      .reduce((acc, e) => applyDamage(acc, 'shock', e.amount), u),
+      .reduce((acc, e) => applyDamage(acc, 'shock', e.amount, e.arc ?? undefined), u),
   );
   return { state: { ...state, units, rng }, events };
 }
