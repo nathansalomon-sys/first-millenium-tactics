@@ -104,10 +104,14 @@ interface Search {
  * The unit's own hex is not included. Ties are broken the same way every run.
  */
 export function movementRange(state: MatchState, unit: Unit): Map<string, Reach> {
+  return reachable(state, unit, mpThisTurn(state, unit));
+}
+
+/** Like movementRange, with a given MP budget (Infinity: anywhere on the map). */
+function reachable(state: MatchState, unit: Unit, mp: number): Map<string, Reach> {
   const result = new Map<string, Reach>();
   // Engaged units can only turn in place or disengage (GDD → Engagement).
   if (isEngaged(state, unit)) return result;
-  const mp = mpThisTurn(state, unit);
   const engaged = false;
   const best = new Map<string, number>();
   const stateKey = (s: Pick<Search, 'hex' | 'facing' | 'turned'>): string =>
@@ -260,4 +264,35 @@ export function checkMove(
   }
   if (cost > mp) return { ok: false, reason: `The move costs ${cost} MP; the unit has ${mp}` };
   return { ok: true, cost, facing, contact, steps };
+}
+
+/**
+ * The path a pursuing unit takes toward a routing enemy (Pursue order, Nathan
+ * 2026-12-11): the cheapest way to a free hex next to the target, a hex in the
+ * target's rear arc winning ties, cut short where the unit runs out of MP. It
+ * ends where it first meets any enemy, like any move. Null if the unit can't
+ * take a single step toward it (or is engaged).
+ */
+export function pursuitPath(state: MatchState, unit: Unit, target: Unit): Hex[] | null {
+  const all = reachable(state, unit, Infinity);
+  let best: { reach: Reach; rear: boolean; key: string } | null = null;
+  for (const h of neighbors(target.position)) {
+    const key = hexKey(h);
+    const reach = all.get(key);
+    if (reach === undefined || unitAt(state, h) !== undefined) continue;
+    const rear = arcOf(target.position, target.facing, h) === 'rear';
+    const better =
+      best === null ||
+      reach.cost < best.reach.cost ||
+      (reach.cost === best.reach.cost && rear && !best.rear) ||
+      (reach.cost === best.reach.cost && rear === best.rear && key < best.key);
+    if (better) best = { reach, rear, key };
+  }
+  if (best === null) return null;
+  const path = best.reach.path;
+  for (let end = path.length; end >= 2; end--) {
+    const prefix = path.slice(0, end);
+    if (checkMove(state, unit, prefix).ok) return prefix;
+  }
+  return null;
 }

@@ -23,7 +23,7 @@ import type { Facing } from './facing';
 import { type Hex, hexKey, neighbors } from './hex';
 import type { PlayerId } from './map';
 import { type Order, ordersForTurn } from './orders';
-import { type MoveStep, checkMove } from './range';
+import { type MoveStep, checkMove, pursuitPath } from './range';
 import { type RngState, nextFloat } from './rng';
 import { type MeleeEvent, meleePhase } from './melee';
 import { type StatusEvent, moralePhase } from './morale';
@@ -97,7 +97,7 @@ export function resolveTurn(
   const fled = routPhase(state);
   const moved = movementPhase(fled.state, orders, state);
   const shot = volleyPhase(moved.state, orders);
-  const shocked = shockPhase(shot.state, moved.events);
+  const shocked = shockPhase(shot.state, moved.events, orders);
   const fought = meleePhase(shocked.state, orders, [...fled.events, ...shocked.events]);
   const combat = [...shot.events, ...shocked.events, ...fought.events];
   const settled = moralePhase(fought.state, combat);
@@ -142,6 +142,29 @@ function movementPhase(
         stopped: false,
         finalFacing: null,
         disengaging: true,
+      });
+      continue;
+    }
+    if (order.kind === 'pursue') {
+      // Pursue resolves against where the target fled to; a target that is no
+      // longer routing (it left the map) means the unit holds.
+      const unit = byId.get(order.unitId)!;
+      const target = byId.get(order.target);
+      if (target === undefined || target.status !== 'routing') continue;
+      const path = pursuitPath(state, unit, target);
+      if (path === null) continue;
+      const check = checkMove(state, unit, path);
+      if (!check.ok) continue;
+      movers.push({
+        id: unit.id,
+        owner: unit.owner,
+        steps: check.steps,
+        next: 0,
+        paid: 0,
+        moved: 0,
+        stopped: false,
+        finalFacing: null,
+        disengaging: false,
       });
       continue;
     }
