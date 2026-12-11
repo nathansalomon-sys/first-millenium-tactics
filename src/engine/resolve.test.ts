@@ -47,9 +47,9 @@ function moveAlong(u: Unit, toCol: number): Order {
 const positionOf = (s: MatchState, id: string): Hex => s.units.find((u) => u.id === id)!.position;
 
 describe('resolveTurn: movement worked examples (backlog B-13)', () => {
-  it('two units contest an empty hex: morale 80 beats morale 70', () => {
-    const a = { ...createUnit('A1', 'A', 'infantry', 'medium', at(4, 1), EAST), morale: 80 };
-    const b = createUnit('B1', 'B', 'infantry', 'medium', at(6, 1), WEST);
+  it('two units contest an empty hex: endurance 100 beats endurance 90', () => {
+    const a = createUnit('A1', 'A', 'infantry', 'medium', at(4, 1), EAST);
+    const b = { ...createUnit('B1', 'B', 'infantry', 'medium', at(6, 1), WEST), endurance: 90 };
     const { state, events } = resolveTurn(
       match(lane(), [a, b]),
       [moveAlong(a, 5)],
@@ -62,7 +62,7 @@ describe('resolveTurn: movement worked examples (backlog B-13)', () => {
     );
   });
 
-  it('equal morale: the smaller unit (fewer HP) gets the hex', () => {
+  it('equal endurance: the smaller unit (fewer HP) gets the hex', () => {
     const a = createUnit('A1', 'A', 'infantry', 'large', at(4, 1), EAST);
     const b = createUnit('B1', 'B', 'infantry', 'small', at(6, 1), WEST);
     const { state } = resolveTurn(match(lane(), [a, b]), [moveAlong(a, 5)], [moveAlong(b, 5)]);
@@ -70,7 +70,7 @@ describe('resolveTurn: movement worked examples (backlog B-13)', () => {
     expect(positionOf(state, 'A1')).toEqual(at(4, 1));
   });
 
-  it('equal morale and size: the seed decides, the same way every time', () => {
+  it('equal endurance and size: the seed decides, the same way every time', () => {
     const a = createUnit('A1', 'A', 'infantry', 'medium', at(4, 1), EAST);
     const b = createUnit('B1', 'B', 'infantry', 'medium', at(6, 1), WEST);
     const winners = new Set<string>();

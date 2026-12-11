@@ -19,9 +19,9 @@ describe('createUnit: starting stats from the data (GDD: Units)', () => {
     ).toEqual([7, 6, 5]);
   });
 
-  it('every unit starts at endurance 100 and morale 70, steady', () => {
+  it('every unit starts at endurance 100, steady', () => {
     const u = createUnit('u', 'B', 'cavalry', 'large', hex(1, 2), 3);
-    expect([u.endurance, u.morale, u.status]).toEqual([100, 70, 'steady']);
+    expect([u.endurance, u.status]).toEqual([100, 'steady']);
   });
 
   it('Medium archers start with 6 ammo; infantry and cavalry have none', () => {

@@ -3,7 +3,7 @@
  * If a playtest changes a number, change the GDD and this test together.
  */
 import { describe, expect, it } from 'vitest';
-import { arcMultiplier, moraleMultiplier, rules, sizes, unitCost, unitMp, units } from './index';
+import { arcMultiplier, enduranceMultiplier, rules, sizes, unitCost, unitMp, units } from './index';
 
 describe('unit costs (GDD: Army building & generals)', () => {
   it('matches the cost table', () => {
@@ -33,11 +33,11 @@ describe('unit costs (GDD: Army building & generals)', () => {
   });
 });
 
-describe('morale multiplier (GDD: Combat model)', () => {
-  it('is x0.75 at morale 0, x1.0 at 50 and x1.25 at 100', () => {
-    expect(moraleMultiplier(0)).toBeCloseTo(0.75);
-    expect(moraleMultiplier(50)).toBeCloseTo(1.0);
-    expect(moraleMultiplier(100)).toBeCloseTo(1.25);
+describe('endurance multiplier (GDD: Combat model)', () => {
+  it('is x0.75 at endurance 0 and x1.1 when fresh at 100', () => {
+    expect(enduranceMultiplier(0)).toBeCloseTo(0.75);
+    expect(enduranceMultiplier(50)).toBeCloseTo(0.925);
+    expect(enduranceMultiplier(100)).toBeCloseTo(1.1);
   });
 });
 
@@ -45,23 +45,42 @@ describe('worked examples (GDD: Combat model, Draft balance tables)', () => {
   const infantry = units.infantry;
   const arc = rules.damage.arcMultiplier;
 
-  it('medium infantry into an infantry front on open ground deals about 13 per turn', () => {
-    const damage =
-      infantry.melee *
-      (sizes.medium.hp / 100) *
-      arc.front *
-      moraleMultiplier(infantry.startingMorale) *
-      (1 - infantry.frontDamageReduction);
-    expect(damage).toBeCloseTo(13.2);
-    expect(damage * rules.damage.bleedToHpWhileSteady.melee).toBeCloseTo(1.32);
-    // "The defender breaks in about 8 turns."
-    expect(Math.ceil(infantry.endurance / damage)).toBe(8);
+  const frontHit = (endurance: number): number =>
+    infantry.melee *
+    (sizes.medium.hp / 100) *
+    arc.front *
+    enduranceMultiplier(endurance) *
+    (1 - infantry.frontDamageReduction);
+
+  it('fresh medium infantry into an infantry front on open ground deals about 13, 1.3 HP', () => {
+    expect(frontHit(infantry.endurance)).toBeCloseTo(13.2);
+    expect(frontHit(infantry.endurance) * rules.damage.steadyDamageSplit.melee.hp).toBeCloseTo(
+      1.32,
+    );
   });
 
-  it('the same attack into the flank deals 33 per turn and breaks the target in about 3 turns', () => {
-    const damage = infantry.melee * arc.flank * moraleMultiplier(infantry.startingMorale);
+  it('two infantry units trading blows head-on: one breaks on turn 9', () => {
+    // Both tire at the same rate, so each hits softer every turn.
+    let endurance = infantry.endurance;
+    let turns = 0;
+    while (endurance > 0) {
+      endurance -= frontHit(endurance);
+      turns++;
+    }
+    expect(turns).toBe(9);
+  });
+
+  it('a fresh attack into the flank deals 33 per turn and breaks the target in 3 turns', () => {
+    const damage = infantry.melee * arc.flank * enduranceMultiplier(infantry.endurance);
     expect(damage).toBeCloseTo(33);
     expect(Math.round(infantry.endurance / damage)).toBe(3);
+  });
+
+  it('volleys are the only attack that takes more HP than endurance (Nathan, 2026-12-11)', () => {
+    const split = rules.damage.steadyDamageSplit;
+    expect(split.volley.hp).toBeGreaterThan(split.volley.endurance);
+    expect(split.melee.hp).toBeLessThan(split.melee.endurance);
+    expect(split.shock.hp).toBeLessThan(split.shock.endurance);
   });
 
   it('a medium cavalry charge into a flank deals 45 shock', () => {
@@ -104,5 +123,27 @@ describe('unit powers and movement (GDD: Units, decided 2026-12-10)', () => {
 
   it('turning: 1 MP per facing step, first step each turn free, none free when engaged', () => {
     expect(rules.turning).toEqual({ mpPerStep: 1, freeStepsPerTurn: 1, freeStepsWhenEngaged: 0 });
+  });
+});
+
+describe('morale is endurance (Nathan, 2026-12-11)', () => {
+  it('pins the arrow split, cover, morale events, rally and rest values', () => {
+    expect(rules.damage.steadyDamageSplit).toEqual({
+      melee: { endurance: 1.0, hp: 0.1 },
+      volley: { endurance: 0.5, hp: 1.0 },
+      shock: { endurance: 1.0, hp: 0.2 },
+    });
+    expect(rules.volley.engagedTargetMultiplier).toBe(1.5);
+    expect(rules.volley.notEngagedTargetMultiplier).toBe(0.5);
+    expect(rules.endurance.events).toEqual({
+      friendlyRoutsWithin2: -10,
+      friendlyDestroyedWithin3: -10,
+      disengaging: -10,
+      attackedInFlank: 0,
+      attackedInRear: -10,
+      adjacentEnemyRouts: 10,
+    });
+    expect(rules.rally.regainsEndurance).toBe(30);
+    expect(rules.endurance.noRegenBelow).toBe(25);
   });
 });

@@ -480,7 +480,7 @@ export class BoardScene extends Phaser.Scene {
               : e.kind === 'left-map'
                 ? ['Fled the field', '#ffb74d']
                 : e.kind === 'disengaged'
-                  ? [`${e.moraleChange} morale`, '#ffffff']
+                  ? [`${e.enduranceChange} endurance`, '#ffffff']
                   : null;
       if (label === null) continue;
       this.floatText(this.hexPoint(where), label[0]!, label[1]!);
