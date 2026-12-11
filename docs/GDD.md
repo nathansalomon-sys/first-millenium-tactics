@@ -77,7 +77,7 @@ There are three unit types, each with one defining trait. Each type comes in thr
 
 **Type traits**
 
-- **Infantry — shield wall.** Takes 40% less damage from attacks into its front arc (melee, shock and volleys).
+- **Infantry — shield wall.** Takes 30% less damage from attacks into its front arc (40% until 2026-12-11) (melee, shock and volleys).
 - **Foot archers — volleys.** Attack from 2–4 hexes away with limited ammo. Weak in melee, and they take ×1.25 melee damage.
 - **Cavalry — speed and shock.** Twice the infantry's MP, which lets it reach flanks, plus the strongest shock and a bigger bonus than other types when hitting a flank or rear. No frontal protection. Shock is halved when charging an infantry unit's front arc, into woods, or uphill.
 
@@ -110,7 +110,7 @@ Each player spends a points budget (default 1,000, set per map) on up to 10 unit
 | General      | Style      | Passive buffs                                                                     |
 | ------------ | ---------- | --------------------------------------------------------------------------------- |
 | The Vanguard | Aggressive | Shock +15%; cavalry start with morale 80 (to redefine: see open questions)        |
-| The Bulwark  | Defensive  | Infantry front damage reduction 50% (instead of 40%); endurance regen +3 per turn |
+| The Bulwark  | Defensive  | Infantry front damage reduction 40% (instead of 30%); endurance regen +3 per turn |
 | The Marksman | Ranged     | Archers +1 range and +2 ammo                                                      |
 
 General names and buffs are placeholders. In the backlog, generals become units on the board with a command radius.
@@ -156,7 +156,7 @@ D = Atk × (HP_attacker / 100) × M_arc × M_terrain × M_endurance × M_general
 - **M_arc:** front ×1.0, flank ×1.5, rear ×2.0. Cavalry attacking: flank ×2.0, rear ×2.5.
 - **M_terrain:** from the terrain table (uphill, downhill, woods), multiplied together.
 - **M_endurance:** 0.75 + 0.35 × endurance / 100. That gives ×1.1 for a fresh unit (endurance 100) down to ×0.75 at 0, so tired units hit softer. It replaces the old morale multiplier, keeping a fresh unit's damage at today's level (×1.1, as at the old starting morale of 70).
-- **R_front:** the defender's front damage reduction, applied only to front-arc hits (infantry 0.40, others 0).
+- **R_front:** the defender's front damage reduction, applied only to front-arc hits (infantry 0.30, others 0).
 - **U(0.85, 1.15):** a seeded random spread of ±15%.
 
 **Where damage lands**
@@ -166,6 +166,7 @@ D = Atk × (HP_attacker / 100) × M_arc × M_terrain × M_endurance × M_general
 | Steady (endurance > 0), melee | 100% of D     | 10% of D                                           |
 | Steady, volley                | 50% of D      | 100% of D                                          |
 | Steady, shock                 | 100% of shock | 20% of shock                                       |
+| Steady, shock into the rear   | 100% of shock | 50% of shock ("rear shocks spell doom")           |
 | Routing                       | —             | 100% of D, always resolved as a rear attack (×2.0) |
 
 **Shock.** A unit that moved at least 1 hex (infantry) or 2 hexes (cavalry) before making contact deals one-time shock damage that turn:
@@ -178,7 +179,7 @@ Cavalry shock is ×0.5 when charging an infantry unit's front arc, into woods, o
 
 **Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes ×0.6. Into woods ×0.5. A unit engaged in melee can't watch for arrows and takes ×1.5 volley damage (decided 2026-12-10). A steady unit that is not engaged raises its shields or takes cover and takes ×0.5 (Nathan, 2026-12-11: "a non-engaged unit should be able to protect itself from most of the damage"). A routing unit gets no cover. Friendly units do not block volleys; woods, mountains and higher hills do.
 
-**Worked example.** A fresh Medium infantry unit (Melee 20, endurance 100) attacks another infantry unit's front on open ground: 20 × 1.0 × 1.0 × 1.1 × 0.6 ≈ 13 endurance and about 1.3 HP per turn. Two such units trading blows tire together, so each hits a little softer every turn, and one breaks on turn 9 or 10. The same attack into the flank deals 20 × 1.5 × 1.1 = 33 per turn and breaks it in about 3 turns.
+**Worked example.** A fresh Medium infantry unit (Melee 40, endurance 100) attacks another infantry unit's front on open ground: 40 × 1.0 × 1.0 × 1.1 × 0.7 ≈ 31 endurance and about 3 HP per turn. Two such units trading blows tire together, so each hits a little softer every turn, and one breaks on turn 4. The same attack into the flank deals 40 × 1.5 × 1.1 = 66 per turn and breaks it in 2 turns.
 
 ## Morale, engagement, rout & rally
 
@@ -191,15 +192,15 @@ Units commit by engaging, break when endurance runs out, and can recover if left
 **Morale events**
 
 | Event                                       | Endurance change |
-| ------------------------------------------- | ------------- |
-| A friendly unit routs within 2 hexes        | −10           |
-| A friendly unit is destroyed within 3 hexes | −10           |
-| Disengaging                                 | −10           |
+| ------------------------------------------- | ---------------- |
+| A friendly unit routs within 2 hexes        | −20 (was −10)    |
+| A friendly unit is destroyed within 3 hexes | −10              |
+| Disengaging                                 | −10              |
 | Attacked in the flank this turn             | 0 (was −5)       |
-| Attacked in the rear this turn              | −10           |
-| An adjacent enemy unit routs                | +10           |
+| Attacked in the rear this turn              | −10              |
+| An adjacent enemy unit routs                | +10              |
 
-Flank and rear hits count per attacking enemy unit, volleys included, so a unit hit in the rear by two enemies loses 20. Flank hits cost nothing extra since 2026-12-11 (Nathan), so a cavalry flank charge stays decisive without breaking a fresh unit outright; the row stays in the data for tuning. One attacker that hits twice in a turn (shock, then melee) counts once, at its worst arc (decided 2026-12-10). Each rout or loss nearby counts on its own. Morale events only reach steady units: a routing unit is already broken.
+Flank and rear hits count per attacking enemy unit, volleys included, so a unit hit in the rear by two enemies loses 20. Flank hits cost nothing extra since 2026-12-11 (Nathan); the row stays in the data for tuning. A friend's rout costs 20 so that a line collapses together rather than one unit at a time (designer, picked by Nathan 2026-12-11). One attacker that hits twice in a turn (shock, then melee) counts once, at its worst arc (decided 2026-12-10). Each rout or loss nearby counts on its own. Morale events only reach steady units: a routing unit is already broken.
 
 **Endurance regen.** Units gain +5 endurance per turn if they were neither engaged nor shot that turn, and none if their endurance is below 25.
 
@@ -249,21 +250,21 @@ Base stats for Medium units. Apply the size modifiers from Units for Small and L
 | HP                     | 100      | 100          | 100     |
 | Endurance              | 100      | 100          | 100     |
 | MP                     | 3        | 3            | 6       |
-| Melee (Atk)            | 20       | 6            | 16      |
+| Melee (Atk)            | 40       | 12           | 32      |
 | Shock                  | 12       | 0            | 30      |
 | Volley (Atk)           | —        | 8            | —       |
 | Range (hexes)          | —        | 2–4          | —       |
 | Ammo (volleys)         | —        | 6            | —       |
 | Vision (hexes)         | 4        | 5            | 6       |
-| Front damage reduction | 40%      | 0%           | 0%      |
+| Front damage reduction | 30%      | 0%           | 0%      |
 | Melee damage taken     | ×1.0     | ×1.25        | ×1.0    |
 | Cost (pts)             | 100      | 90           | 160     |
 
 **Targets to check in playtests**
 
-- A frontal infantry clash should take about 6–10 turns to break one side. A flank attack should break it in about 3.
-- A fresh Medium cavalry charge into an infantry flank (30 × 2.0 = 60 shock) plus one round of melee should leave the target Shaken but not routed. A flank hit costs no extra endurance, so the charge breaks it only on a top roll (Nathan, 2026-12-11).
-- Arrows thin the ranks without breaking cohesion. A shield wall free to watch for arrows blocks most of 6 front volleys from 2 hexes (it keeps over 80% of its HP) and stays Fresh. Infantry engaged in melee takes the full brunt, losing about half its HP, and still stays Fresh (Nathan, 2026-12-11, replacing the 2026-12-10 target).
+- Once a clash begins, it should end with one side routing within at most 4 turns (Nathan, 2026-12-11: "the game needs to be more dynamic"). A 1v1 frontal infantry fight breaks a side on turn 4 (now and then 5); a flank attack breaks it in 1–2 turns. In a line, a friend's rout costing 20 makes the rest follow.
+- A fresh Medium cavalry charge into an infantry flank (30 × 2.0 = 60 shock) plus one round of melee (about 70) can break it (Nathan, 2026-12-11: "flank could break"). A charge into the rear (75 shock) breaks it and takes a big chunk of HP, about 45 before the pursuit ("rear shocks basically spell doom").
+- Arrows thin the ranks without breaking cohesion. A shield wall free to watch for arrows blocks most of 6 front volleys from 2 hexes (it keeps over 75% of its HP) and stays Fresh. Infantry engaged in melee takes the full brunt, losing about half its HP, and still stays Fresh (Nathan, 2026-12-11, replacing the 2026-12-10 target).
 - A typical match should reach a decision in about 15–20 turns, inside the 25-minute cap.
 
 ## Visual direction

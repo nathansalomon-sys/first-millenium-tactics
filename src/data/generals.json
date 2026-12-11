@@ -11,7 +11,7 @@
     "name": "The Bulwark",
     "style": "Defensive",
     "buffs": {
-      "frontDamageReduction": { "infantry": 0.5 },
+      "frontDamageReduction": { "infantry": 0.4 },
       "enduranceRegenBonus": 3
     }
   },
