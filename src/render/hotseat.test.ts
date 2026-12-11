@@ -78,3 +78,36 @@ describe('pass-and-play turn loop', () => {
     expect(confirmOrders(handing, [])).toBe(handing);
   });
 });
+
+describe('pass-and-play with fog on: each player watches their own replay', () => {
+  const fogged: MatchState = { ...start, fog: true };
+
+  it('after Red confirms, the device goes to Blue, who watches the turn from their own view, then plans', () => {
+    let loop = handOverDone(confirmOrders(newLoop(fogged), [moveA]));
+    loop = confirmOrders(loop, [moveB]);
+    expect(loop.phase).toEqual({ kind: 'handover', to: 'A' });
+    loop = handOverDone(loop);
+    expect(loop.phase).toMatchObject({ kind: 'playback', viewer: 'A', from: fogged });
+    loop = playbackDone(loop);
+    expect(loop.phase).toEqual({ kind: 'planning', player: 'A' });
+  });
+
+  it('Red watches the same turn from their view when the device comes to them', () => {
+    let loop = handOverDone(confirmOrders(newLoop(fogged), [moveA]));
+    loop = playbackDone(handOverDone(confirmOrders(loop, [moveB]))); // Blue watched
+    loop = confirmOrders(loop, []); // Blue's next orders
+    expect(loop.phase).toEqual({ kind: 'handover', to: 'B' });
+    loop = handOverDone(loop);
+    expect(loop.phase).toMatchObject({ kind: 'playback', viewer: 'B' });
+    loop = playbackDone(loop);
+    expect(loop.phase).toEqual({ kind: 'planning', player: 'B' });
+    // Each player watches once.
+    loop = confirmOrders(loop, []);
+    expect(loop.phase).toEqual({ kind: 'handover', to: 'A' });
+  });
+
+  it('on turn 1 there is nothing to watch', () => {
+    const loop = handOverDone(confirmOrders(newLoop(fogged), [moveA]));
+    expect(loop.phase).toEqual({ kind: 'planning', player: 'B' });
+  });
+});

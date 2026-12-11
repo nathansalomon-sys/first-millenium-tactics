@@ -9,6 +9,7 @@ import Phaser from 'phaser';
 import { type TerrainType, rules, sizes, terrain, units } from '../data';
 import type { Cell, PlayerId } from '../engine/map';
 import { type Unit, mpOf } from '../engine/unit';
+import { enduranceBand } from '../engine/vision';
 import {
   CLEAR_ORDER,
   CONFIRM_ORDERS,
@@ -49,6 +50,8 @@ interface Selection {
   row: number;
   cell: Cell;
   unit: Unit | null;
+  /** An enemy seen through fog of war: show only what the GDD lets you see. */
+  foggy?: boolean;
 }
 
 export class HudScene extends Phaser.Scene {
@@ -413,7 +416,11 @@ export class HudScene extends Phaser.Scene {
     }
     this.info
       .setColor(UI.text)
-      .setText(selection.unit ? describeUnit(selection.unit) : describeCell(selection.cell));
+      .setText(
+        selection.unit
+          ? describeUnit(selection.unit, selection.foggy === true)
+          : describeCell(selection.cell),
+      );
     this.layout();
   }
 }
@@ -438,8 +445,17 @@ export function describeCell(cell: Cell): string {
 const FACING_NAMES = ['SE', 'S', 'SW', 'NW', 'N', 'NE'] as const;
 
 /** One line describing a unit, e.g. "Blue · Medium Infantry · HP 100 · End 100 · Morale 70 · 3 MP". */
-export function describeUnit(unit: Unit): string {
+export function describeUnit(unit: Unit, foggy = false): string {
   const owner = unit.owner === 'A' ? 'Blue' : 'Red';
+  if (foggy) {
+    // Fog of war (GDD): type, size, facing, routing, and endurance as a band only.
+    return [
+      unit.status === 'routing' ? `${owner} (routing)` : owner,
+      `${sizes[unit.size].name} ${units[unit.type].name}`,
+      enduranceBand(unit.endurance),
+      `Facing ${FACING_NAMES[unit.facing]}`,
+    ].join(' · ');
+  }
   const parts = [
     unit.status === 'routing' ? `${owner} (routing)` : owner,
     `${sizes[unit.size].name} ${units[unit.type].name}`,

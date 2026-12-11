@@ -12,11 +12,19 @@
 import Phaser from 'phaser';
 import riverCrossing from '../data/maps/river-crossing.json';
 import { type Facing, arcOfSide } from '../engine/facing';
-import { DIRECTIONS, type Hex, axialToOffset, neighbor, offsetToAxial } from '../engine/hex';
+import {
+  DIRECTIONS,
+  type Hex,
+  axialToOffset,
+  hexKey,
+  neighbor,
+  offsetToAxial,
+} from '../engine/hex';
 import { type GameMap, type MapFile, type PlayerId, cellAt, isOnMap, loadMap } from '../engine/map';
 import type { Order } from '../engine/orders';
 import type { TurnEvent } from '../engine/resolve';
 import { type MatchState, type Unit, createMatch, isOnBoard, unitAt } from '../engine/unit';
+import { fogOn, ghosts, viewFor, visibleHexes } from '../engine/vision';
 import {
   type Loop,
   type Phase,
@@ -60,7 +68,7 @@ import {
 } from './layout';
 import { px } from './screen';
 import { BOARD, UI, drawTerrainSymbol, hexFill } from './theme';
-import { ARC_TINT, OWNER_STYLE, drawOrderBadge, drawToken, facingAngle } from './tokens';
+import { ARC_TINT, OWNER_STYLE, drawGhost, drawOrderBadge, drawToken, facingAngle } from './tokens';
 
 /** Hex radius in world pixels. The camera zoom scales it to the screen. */
 const HEX_SIZE = 48;
@@ -133,6 +141,8 @@ export class BoardScene extends Phaser.Scene {
   private loop!: Loop;
   private board!: Size;
   private highlight!: Phaser.GameObjects.Graphics;
+  private fogLayer!: Phaser.GameObjects.Graphics;
+  private ghostLabels: Phaser.GameObjects.Text[] = [];
   private tokens!: Phaser.GameObjects.Graphics;
   private orderLayer!: Phaser.GameObjects.Graphics;
   private facingLayer!: Phaser.GameObjects.Graphics;
@@ -164,6 +174,7 @@ export class BoardScene extends Phaser.Scene {
     this.board = { width: px.x, height: px.y };
 
     this.drawMap();
+    this.fogLayer = this.add.graphics();
     this.highlight = this.add.graphics();
     this.orderLayer = this.add.graphics();
     this.tokens = this.add.graphics();
@@ -204,14 +215,29 @@ export class BoardScene extends Phaser.Scene {
     return this.loop.match;
   }
 
+  /** The match as the planning player knows it: hidden enemies left out (fog of war). */
+  private get known(): MatchState {
+    return viewFor(this.match, this.plan.player);
+  }
+
+  /** Whose view the board shows: the planner, the replay's viewer, or null for everything. */
+  private get viewer(): PlayerId | null {
+    const phase = this.loop.phase;
+    if (!fogOn(this.match)) return null;
+    if (phase.kind === 'planning') return phase.player;
+    if (phase.kind === 'playback') return phase.viewer;
+    return null;
+  }
+
   /** A new match from the map's starting layout, with a fresh seed for its rolls. */
   private startMatch(): void {
     this.tweens.killAll();
     this.time.removeAllEvents();
     // The engine stays deterministic: the seed is picked once here and stored in the state.
     const seed = Math.floor(Math.random() * 0x7fffffff);
-    // Fog stays off on the board until the fog drawing lands (next pull request).
-    this.loop = newLoop(createMatch(this.map, seed, { fog: false }));
+    // Fog of war is on unless the page address says ?fog=off (for testing, Nathan 2026-12-10).
+    const fog = new URLSearchParams(window.location.search).get('fog') !== 'off';
+    this.loop = newLoop(createMatch(this.map, seed, { fog }));
     this.enterPhase();
   }
 
@@ -222,11 +248,19 @@ export class BoardScene extends Phaser.Scene {
   private enterPhase(): void {
     const phase = this.loop.phase;
     this.shown = phase.kind === 'playback' ? phase.from : this.match;
+    this.playbackAt = null;
     this.override.clear();
     this.contactLayer.clear();
     this.combatLayer.clear();
     // A fresh plan each time: nothing from the previous player stays drawn.
-    this.plan = newPlan(phase.kind === 'planning' ? phase.player : 'A');
+    this.plan = newPlan(
+      phase.kind === 'planning'
+        ? phase.player
+        : phase.kind === 'playback' && phase.viewer !== null
+          ? phase.viewer
+          : 'A',
+    );
+    this.updateSight(this.shown);
     this.redraw();
     this.game.events.emit(HEX_SELECTED, null);
     const status: PhaseStatus = {
@@ -256,7 +290,7 @@ export class BoardScene extends Phaser.Scene {
 
   private onAction(action: Action): void {
     if (!this.planning) return;
-    this.plan = chooseAction(this.match, this.plan, action);
+    this.plan = chooseAction(this.known, this.plan, action);
     this.redraw();
   }
 
@@ -276,6 +310,7 @@ export class BoardScene extends Phaser.Scene {
     const at = new Map<string, { hex: Hex; facing: Facing }>(
       this.shown.units.map((u) => [u.id, { hex: u.position, facing: u.facing }]),
     );
+    this.playbackAt = at;
     // Routing units flee first, one step at a time, before anyone else moves.
     const fled = events.filter((e) => e.kind === 'fled');
     const steps: TurnEvent[][] = [];
@@ -324,6 +359,8 @@ export class BoardScene extends Phaser.Scene {
       },
       onComplete: () => {
         for (const e of stepsOf) at.set(e.unitId, { hex: e.to, facing: e.facing });
+        // With fog on, the viewer's sight follows their own units step by step.
+        if (this.viewer !== null && stepsOf.length > 0) this.updateSightFrom(at);
         done();
       },
     });
@@ -346,6 +383,8 @@ export class BoardScene extends Phaser.Scene {
         this.playCombat(events, at, () => {
           // Show the units' endurance and HP after the fighting.
           this.shown = this.match;
+          this.playbackAt = null;
+          this.updateSight(this.match);
           this.drawUnits();
           const labels = this.showStatusChanges(events, at);
           // Leave time to read "Routed!" and the like before the hand-over.
@@ -395,12 +434,24 @@ export class BoardScene extends Phaser.Scene {
         const targetHex =
           e.kind === 'volley' ? e.target : e.targetId !== null ? at.get(e.targetId)!.hex : null;
         if (targetHex === null) continue;
+        // Fog of war: the viewer sees a line only from an attacker they can see,
+        // and the damage only where they can see the target (always on their own units).
+        const mine = this.viewer === null || this.ownerOf(e.unitId) === this.viewer;
+        const attackerSeen = mine || this.sees(at.get(e.unitId)!.hex);
+        const targetMine = e.targetId !== null && this.ownerOf(e.targetId) === this.viewer;
+        const targetSeen = this.viewer === null || targetMine || this.sees(targetHex);
+        if (!attackerSeen && !targetSeen) continue;
         const to = this.hexPoint(targetHex);
         const color = e.kind === 'volley' ? 0xfff3c4 : e.kind === 'shock' ? 0xffb74d : 0xff5252;
-        this.combatLayer.lineStyle(HEX_SIZE * 0.08, color, 0.9);
-        strokePolyline(this.combatLayer, [from, to]);
-        const hit =
-          e.kind === 'volley' && e.targetId === null ? 'miss' : `−${Math.round(e.amount)}`;
+        if (attackerSeen) {
+          this.combatLayer.lineStyle(HEX_SIZE * 0.08, color, 0.9);
+          strokePolyline(this.combatLayer, [from, to]);
+        }
+        const hit = !targetSeen
+          ? '?'
+          : e.kind === 'volley' && e.targetId === null
+            ? 'miss'
+            : `−${Math.round(e.amount)}`;
         this.floatText(to, hit, e.kind === 'shock' ? '#ffb74d' : '#ffffff');
       }
       this.time.delayedCall(COMBAT_PHASE_MS, () => step(i + 1));
@@ -417,6 +468,8 @@ export class BoardScene extends Phaser.Scene {
     for (const e of events) {
       const where = 'unitId' in e ? at.get(e.unitId)?.hex : undefined;
       if (where === undefined) continue;
+      if (this.viewer !== null && this.ownerOf(e.unitId) !== this.viewer && !this.sees(where))
+        continue;
       const label =
         e.kind === 'routed'
           ? ['Routed!', '#ffb74d']
@@ -501,6 +554,55 @@ export class BoardScene extends Phaser.Scene {
     }
   }
 
+  /** Hexes the viewer can see now (null: everything). */
+  private sight: Set<string> | null = null;
+  /** Where each unit stands during playback, as the replay goes. */
+  private playbackAt: Map<string, { hex: Hex; facing: Facing }> | null = null;
+
+  /** Recompute what the viewer sees, from units standing as in `state`. */
+  private updateSight(state: MatchState): void {
+    const viewer = this.viewer;
+    this.sight = viewer === null ? null : visibleHexes(state, viewer);
+    this.drawFog();
+  }
+
+  /** Sight during playback, from where every unit stands at this point of the replay. */
+  private updateSightFrom(at: Map<string, { hex: Hex; facing: Facing }>): void {
+    const units = this.shown.units.map((u) => {
+      const p = at.get(u.id);
+      return p === undefined ? u : { ...u, position: p.hex, facing: p.facing };
+    });
+    this.updateSight({ ...this.shown, units });
+  }
+
+  private ownerOf(unitId: string): PlayerId | undefined {
+    return this.shown.units.find((u) => u.id === unitId)?.owner;
+  }
+
+  private sees(h: Hex): boolean {
+    return this.sight === null || this.sight.has(hexKey(h));
+  }
+
+  private displayedHex(u: Unit): Hex {
+    return this.playbackAt?.get(u.id)?.hex ?? u.position;
+  }
+
+  /** Shade every hex the viewer cannot see. */
+  private drawFog(): void {
+    const g = this.fogLayer;
+    g.clear();
+    if (this.sight === null) return;
+    g.fillStyle(0x0b0f0a, 0.45);
+    for (let row = 0; row < this.map.height; row++) {
+      for (let col = 0; col < this.map.width; col++) {
+        const h = offsetToAxial({ col, row });
+        if (this.sight.has(hexKey(h))) continue;
+        tracePolygon(g, hexCorners(cellCenter(col, row, HEX_SIZE), HEX_SIZE));
+        g.fillPath();
+      }
+    }
+  }
+
   private hexPoint(h: Hex): Point {
     const { col, row } = axialToOffset(h);
     return cellCenter(col, row, HEX_SIZE);
@@ -508,13 +610,40 @@ export class BoardScene extends Phaser.Scene {
 
   private drawUnits(): void {
     this.tokens.clear();
-    const selected = selectedUnit(this.match, this.plan);
+    const selected = selectedUnit(this.known, this.plan);
+    const viewer = this.viewer;
+    // Last-known markers: faded tokens where hidden enemies were last seen,
+    // labelled with the turn they were seen.
+    for (const label of this.ghostLabels) label.destroy();
+    this.ghostLabels = [];
+    if (viewer !== null && this.loop.phase.kind === 'planning') {
+      for (const g of ghosts(this.match, viewer)) {
+        const c = this.hexPoint(g.position);
+        drawGhost(this.tokens, viewer === 'A' ? 'B' : 'A', g, c, HEX_SIZE);
+        this.ghostLabels.push(
+          this.add
+            .text(c.x, c.y + HEX_SIZE * 0.42, `T${g.turn}`, {
+              fontFamily: UI.fontFamily,
+              fontSize: `${Math.round(HEX_SIZE * 0.3)}px`,
+              fontStyle: 'bold',
+              color: '#e8e8e8',
+              stroke: '#1b1b1b',
+              strokeThickness: Math.round(HEX_SIZE * 0.07),
+            })
+            .setOrigin(0.5, 0.5)
+            .setAlpha(0.85)
+            .setResolution(3),
+        );
+      }
+    }
     for (const base of this.shown.units) {
       if (!isOnBoard(base)) continue; // destroyed or fled
       const moved = this.override.get(base.id);
       const unit: Unit = moved === undefined ? base : { ...base, facing: moved.facing };
+      const hidden = viewer !== null && unit.owner !== viewer;
+      if (hidden && !this.sees(this.displayedHex(unit))) continue;
       const c = moved?.point ?? this.hexPoint(unit.position);
-      drawToken(this.tokens, unit, c, HEX_SIZE, selected?.id === unit.id);
+      drawToken(this.tokens, unit, c, HEX_SIZE, selected?.id === unit.id, hidden);
       if (this.plan.orders[unit.id] !== undefined) drawOrderBadge(this.tokens, c, HEX_SIZE);
     }
   }
@@ -525,7 +654,7 @@ export class BoardScene extends Phaser.Scene {
     g.clear();
     const ghosts = this.facingLayer;
     ghosts.clear();
-    for (const unit of this.match.units) {
+    for (const unit of this.known.units) {
       const order = this.plan.orders[unit.id];
       if (order === undefined) continue;
       const style = OWNER_STYLE[unit.owner];
@@ -534,7 +663,7 @@ export class BoardScene extends Phaser.Scene {
       }
       if (order.kind === 'volley' && (order.path === undefined || order.path.length < 2)) continue;
       let end = unit.position;
-      const path = orderPath(this.match, order);
+      const path = orderPath(this.known, order);
       if (path !== undefined) {
         const points = path.map((h) => this.hexPoint(h));
         g.lineStyle(HEX_SIZE * 0.2, 0x1b1b1b, 0.55);
@@ -549,7 +678,7 @@ export class BoardScene extends Phaser.Scene {
       }
       // Ghost wedge: where the unit will face at the end of its order.
       const c = this.hexPoint(end);
-      const a = facingAngle(plannedFacing(this.match, this.plan, unit));
+      const a = facingAngle(plannedFacing(this.known, this.plan, unit));
       const tip = {
         x: c.x + Math.cos(a) * HEX_SIZE * 0.92,
         y: c.y + Math.sin(a) * HEX_SIZE * 0.92,
@@ -587,12 +716,12 @@ export class BoardScene extends Phaser.Scene {
         from = order.path[order.path.length - 1]!;
       to = order.target;
     } else if (order.kind === 'hold' && order.target !== undefined) {
-      to = this.match.units.find((u) => u.id === order.target)?.position ?? null;
+      to = this.known.units.find((u) => u.id === order.target)?.position ?? null;
     }
     if (to === null) return;
     const a = this.hexPoint(from);
     const b = this.hexPoint(to);
-    const danger = order.kind === 'volley' && friendlyFireRisk(this.match, this.plan, unit.id);
+    const danger = order.kind === 'volley' && friendlyFireRisk(this.known, this.plan, unit.id);
     const color = danger ? 0xffb74d : 0xe53935;
     g.lineStyle(HEX_SIZE * 0.09, color, 0.95);
     strokePolyline(g, [a, b]);
@@ -605,7 +734,7 @@ export class BoardScene extends Phaser.Scene {
   private drawSelection(tappedHex: Hex | null): void {
     const g = this.highlight;
     g.clear();
-    const unit = selectedUnit(this.match, this.plan);
+    const unit = selectedUnit(this.known, this.plan);
     const fill = (h: Hex, color: number, alpha: number): void => {
       g.fillStyle(color, alpha);
       tracePolygon(g, hexCorners(this.hexPoint(h), HEX_SIZE * 0.96));
@@ -626,24 +755,24 @@ export class BoardScene extends Phaser.Scene {
     }
     switch (this.plan.mode) {
       case 'move':
-        for (const reach of selectedRange(this.match, this.plan).values()) {
+        for (const reach of selectedRange(this.known, this.plan).values()) {
           fill(reach.hex, reach.contact ? 0xffb74d : 0xffffff, reach.contact ? 0.5 : 0.38);
         }
         return;
       case 'shoot':
-        for (const h of selectedTargets(this.match, this.plan).values()) fill(h, 0xe53935, 0.4);
+        for (const h of selectedTargets(this.known, this.plan).values()) fill(h, 0xe53935, 0.4);
         return;
       case 'disengage':
-        for (const h of selectedDisengage(this.match, this.plan).values()) {
+        for (const h of selectedDisengage(this.known, this.plan).values()) {
           fill(h, 0xffffff, 0.3);
           ring(h, 0xffffff);
         }
         return;
       case 'attack':
-        for (const e of selectedAttackTargets(this.match, this.plan)) ring(e.position, 0xe53935);
+        for (const e of selectedAttackTargets(this.known, this.plan)) ring(e.position, 0xe53935);
         return;
       case 'face': {
-        const from = selectedFaceFrom(this.match, this.plan);
+        const from = selectedFaceFrom(this.known, this.plan);
         if (from !== null) {
           for (const side of DIRECTIONS) {
             const n = neighbor(from, side);
@@ -666,15 +795,22 @@ export class BoardScene extends Phaser.Scene {
 
   private onTap(hex: Hex | null): void {
     if (!this.planning) return;
-    this.plan = tap(this.match, this.plan, hex);
+    this.plan = tap(this.known, this.plan, hex);
     this.redraw(hex);
     if (hex === null) {
       this.game.events.emit(HEX_SELECTED, null);
     } else {
       const { col, row } = axialToOffset(hex);
       const cell = cellAt(this.map, hex)!;
-      const unit = unitAt(this.match, hex) ?? null;
-      this.game.events.emit(HEX_SELECTED, { hex, col, row, cell, unit });
+      const unit = unitAt(this.known, hex) ?? null;
+      this.game.events.emit(HEX_SELECTED, {
+        hex,
+        col,
+        row,
+        cell,
+        unit,
+        foggy: unit !== null && unit.owner !== this.plan.player && fogOn(this.match),
+      });
     }
   }
 
@@ -686,20 +822,20 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private emitPlan(): void {
-    const own = this.match.units.filter(
+    const own = this.known.units.filter(
       (u) => u.owner === this.plan.player && u.status === 'steady',
     );
-    const selected = selectedUnit(this.match, this.plan);
+    const selected = selectedUnit(this.known, this.plan);
     const status: PlanStatus = {
       ordered: own.filter((u) => this.plan.orders[u.id] !== undefined).length,
       units: own.length,
       selectedHasOrder: selected !== null && this.plan.orders[selected.id] !== undefined,
       confirmed: this.plan.confirmed,
-      actions: this.plan.mode === null ? availableActions(this.match, this.plan) : [],
+      actions: this.plan.mode === null ? availableActions(this.known, this.plan) : [],
       mode: this.plan.mode,
       unitAt: selected === null ? null : this.toScreen(this.hexPoint(selected.position)),
-      unordered: unorderedUnits(this.match, this.plan).length,
-      friendlyFire: selected !== null && friendlyFireRisk(this.match, this.plan, selected.id),
+      unordered: unorderedUnits(this.known, this.plan).length,
+      friendlyFire: selected !== null && friendlyFireRisk(this.known, this.plan, selected.id),
     };
     this.lastStatus = status;
     this.game.events.emit(PLAN_CHANGED, status);
@@ -762,7 +898,7 @@ export class BoardScene extends Phaser.Scene {
     cam.centerOn(this.center.x, this.center.y);
     // Keep the order menu next to its unit while the board pans and zooms.
     const status = this.lastStatus;
-    const selected = this.loop === undefined ? null : selectedUnit(this.match, this.plan);
+    const selected = this.loop === undefined ? null : selectedUnit(this.known, this.plan);
     if (status !== null && selected !== null) {
       this.lastStatus = { ...status, unitAt: this.toScreen(this.hexPoint(selected.position)) };
       this.game.events.emit(PLAN_CHANGED, this.lastStatus);
