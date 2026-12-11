@@ -272,10 +272,67 @@ export class BoardScene extends Phaser.Scene {
 
   /** Animate the turn tick by tick, then hand the device back. */
   private playBack(events: readonly TurnEvent[]): void {
-    const lastTick = Math.max(0, ...events.map((e) => ('tick' in e ? e.tick : 0)));
     const at = new Map<string, { hex: Hex; facing: Facing }>(
       this.shown.units.map((u) => [u.id, { hex: u.position, facing: u.facing }]),
     );
+    // Routing units flee first, one step at a time, before anyone else moves.
+    const fled = events.filter((e) => e.kind === 'fled');
+    const steps: TurnEvent[][] = [];
+    const count = new Map<string, number>();
+    for (const e of fled) {
+      const n = count.get(e.unitId) ?? 0;
+      count.set(e.unitId, n + 1);
+      (steps[n] ??= []).push(e);
+    }
+    const playFlight = (i: number): void => {
+      if (i >= steps.length) {
+        this.playMoves(events, at);
+        return;
+      }
+      this.tweenSteps(steps[i]!, at, () => playFlight(i + 1));
+    };
+    playFlight(0);
+  }
+
+  /** One batch of steps (moves or flights) animated together. */
+  private tweenSteps(
+    batch: readonly TurnEvent[],
+    at: Map<string, { hex: Hex; facing: Facing }>,
+    done: () => void,
+  ): void {
+    const stepsOf = batch.filter(
+      (e): e is Extract<TurnEvent, { kind: 'moved' | 'fled' }> =>
+        e.kind === 'moved' || e.kind === 'fled',
+    );
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: TICK_MS,
+      ease: 'Sine.easeInOut',
+      onUpdate: (tween) => {
+        const t = tween.getValue() ?? 1;
+        for (const e of stepsOf) {
+          const a = this.hexPoint(e.from);
+          const b = this.hexPoint(e.to);
+          this.override.set(e.unitId, {
+            point: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t },
+            facing: e.facing,
+          });
+        }
+        this.drawUnits();
+      },
+      onComplete: () => {
+        for (const e of stepsOf) at.set(e.unitId, { hex: e.to, facing: e.facing });
+        done();
+      },
+    });
+  }
+
+  private playMoves(
+    events: readonly TurnEvent[],
+    at: Map<string, { hex: Hex; facing: Facing }>,
+  ): void {
+    const lastTick = Math.max(0, ...events.map((e) => ('tick' in e ? e.tick : 0)));
     const playTick = (tick: number): void => {
       if (tick > lastTick) {
         // Facings ordered at the end of a path, and Hold rotations.
@@ -289,7 +346,11 @@ export class BoardScene extends Phaser.Scene {
           // Show the units' endurance and HP after the fighting.
           this.shown = this.match;
           this.drawUnits();
-          this.time.delayedCall(PLAYBACK_END_MS, () => {
+          const labels = this.showStatusChanges(events, at);
+          // Leave time to read "Routed!" and the like before the hand-over.
+          const pause =
+            labels > 0 ? Math.max(PLAYBACK_END_MS, COMBAT_PHASE_MS + 300) : PLAYBACK_END_MS;
+          this.time.delayedCall(pause, () => {
             this.loop = playbackDone(this.loop);
             this.enterPhase();
           });
@@ -298,33 +359,11 @@ export class BoardScene extends Phaser.Scene {
       }
       const moves = events.filter((e) => e.kind === 'moved' && e.tick === tick);
       const contacts = events.filter((e) => e.kind === 'contact' && e.tick === tick);
-      this.tweens.addCounter({
-        from: 0,
-        to: 1,
-        duration: TICK_MS,
-        ease: 'Sine.easeInOut',
-        onUpdate: (tween) => {
-          const t = tween.getValue() ?? 1;
-          for (const e of moves) {
-            if (e.kind !== 'moved') continue;
-            const a = this.hexPoint(e.from);
-            const b = this.hexPoint(e.to);
-            this.override.set(e.unitId, {
-              point: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t },
-              facing: e.facing,
-            });
-          }
-          this.drawUnits();
-        },
-        onComplete: () => {
-          for (const e of moves) {
-            if (e.kind === 'moved') at.set(e.unitId, { hex: e.to, facing: e.facing });
-          }
-          for (const e of contacts) {
-            if (e.kind === 'contact') this.drawContact(at.get(e.unitId)!.hex);
-          }
-          playTick(tick + 1);
-        },
+      this.tweenSteps(moves, at, () => {
+        for (const e of contacts) {
+          if (e.kind === 'contact') this.drawContact(at.get(e.unitId)!.hex);
+        }
+        playTick(tick + 1);
       });
     };
     playTick(1);
@@ -366,6 +405,34 @@ export class BoardScene extends Phaser.Scene {
       this.time.delayedCall(COMBAT_PHASE_MS, () => step(i + 1));
     };
     step(0);
+  }
+
+  /** Routs, rallies and losses at the end of the turn, as words over the units. */
+  private showStatusChanges(
+    events: readonly TurnEvent[],
+    at: Map<string, { hex: Hex; facing: Facing }>,
+  ): number {
+    let shown = 0;
+    for (const e of events) {
+      const where = 'unitId' in e ? at.get(e.unitId)?.hex : undefined;
+      if (where === undefined) continue;
+      const label =
+        e.kind === 'routed'
+          ? ['Routed!', '#ffb74d']
+          : e.kind === 'rallied'
+            ? ['Rallied', '#a5d6a7']
+            : e.kind === 'destroyed'
+              ? ['Destroyed', '#ff5252']
+              : e.kind === 'left-map'
+                ? ['Fled the field', '#ffb74d']
+                : e.kind === 'disengaged'
+                  ? [`${e.moraleChange} morale`, '#ffffff']
+                  : null;
+      if (label === null) continue;
+      this.floatText(this.hexPoint(where), label[0]!, label[1]!);
+      shown++;
+    }
+    return shown;
   }
 
   /** Damage text that rises and fades over a hex. */
