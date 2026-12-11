@@ -37,7 +37,7 @@ const inf = (id: string, col: number, row: number, facing: Facing) =>
   createUnit(id, id.startsWith('A') ? 'A' : 'B', 'infantry', 'medium', at(col, row), facing);
 
 describe('damage formula (GDD → Combat model)', () => {
-  it('worked example: Medium infantry into an infantry front on open ground ≈ 13', () => {
+  it('worked example: fresh Medium infantry into an infantry front on open ground ≈ 13', () => {
     const attacker = inf('A1', 1, 1, N);
     const defender = inf('B1', 1, 0, S); // faces S, so the attacker below is in its front
     const d = meleeDamage(map, attacker, defender);
@@ -45,7 +45,7 @@ describe('damage formula (GDD → Combat model)', () => {
     expect(d.amount).toBeCloseTo(20 * 1.1 * 0.6, 6); // 13.2 before the ±15% spread
   });
 
-  it('worked example: the same attack into the flank ≈ 33', () => {
+  it('worked example: the same attack into the flank = 33', () => {
     const attacker = inf('A1', 2, 1, N);
     const defender = inf('B1', 1, 1, N); // faces N, so its east hexside is a flank
     const d = meleeDamage(map, attacker, defender);
@@ -53,10 +53,10 @@ describe('damage formula (GDD → Combat model)', () => {
     expect(d.amount).toBeCloseTo(20 * 1.5 * 1.1, 6); // 33
   });
 
-  it("attacks scale with the attacker's HP and morale", () => {
+  it("attacks scale with the attacker's HP and endurance", () => {
     const defender = inf('B1', 1, 1, N);
-    const weak = { ...inf('A1', 2, 1, N), hp: 50, morale: 50 };
-    expect(meleeDamage(map, weak, defender).amount).toBeCloseTo(20 * 0.5 * 1.5 * 1.0, 6);
+    const weak = { ...inf('A1', 2, 1, N), hp: 50, endurance: 50 };
+    expect(meleeDamage(map, weak, defender).amount).toBeCloseTo(20 * 0.5 * 1.5 * 0.925, 6);
   });
 
   it('archers take ×1.25 melee damage, and have no front reduction', () => {
@@ -86,7 +86,7 @@ describe('damage formula (GDD → Combat model)', () => {
     expect(a.rng).not.toBe(createRng(42));
   });
 
-  it('attackMultiplier combines arc, terrain, morale and front reduction', () => {
+  it('attackMultiplier combines arc, terrain, endurance and front reduction', () => {
     const attacker = inf('A1', 1, 1, N);
     const defender = inf('B1', 1, 0, S);
     expect(attackMultiplier(map, attacker, defender)).toMatchObject({ arc: 'front' });
@@ -113,8 +113,8 @@ describe('shock (GDD → Combat model → Shock)', () => {
     expect(shockDamage(map, cav, defender).amount).toBeCloseTo(30 * 0.5 * 0.5 * 0.6, 6);
   });
 
-  it('infantry shock has no cavalry penalty and ignores HP and morale', () => {
-    const attacker = { ...inf('A1', 2, 1, N), hp: 10, morale: 0 };
+  it('infantry shock has no cavalry penalty and ignores HP and endurance', () => {
+    const attacker = { ...inf('A1', 2, 1, N), hp: 10, endurance: 0 };
     const defender = inf('B1', 1, 1, N);
     expect(shockDamage(map, attacker, defender).amount).toBeCloseTo(12 * 1.5, 6);
   });
@@ -130,17 +130,23 @@ describe('volley damage (GDD → Combat model → Volleys)', () => {
   it('range falloff: 2 hexes ×1.0, 3 ×0.8, 4 ×0.6', () => {
     const t2 = inf('B1', 1, 2, S);
     const t4 = inf('B1', 1, 0, S);
-    // Archers' volley 8 × morale 1.1 × front reduction 0.6 × falloff.
-    expect(volleyDamage(map, archers, t2).amount).toBeCloseTo(8 * 1.1 * 0.6 * 1.0, 6);
-    expect(volleyDamage(map, archers, t4).amount).toBeCloseTo(8 * 1.1 * 0.6 * 0.6, 6);
+    // Archers' volley 8 × endurance 1.1 × front reduction 0.6 × falloff, ×0.5 for a
+    // steady target not engaged in melee (it raises its shields).
+    expect(volleyDamage(map, archers, t2).amount).toBeCloseTo(8 * 1.1 * 0.6 * 1.0 * 0.5, 6);
+    expect(volleyDamage(map, archers, t4).amount).toBeCloseTo(8 * 1.1 * 0.6 * 0.6 * 0.5, 6);
+    const routing = { ...t2, status: 'routing' as const };
+    expect(volleyDamage(map, archers, routing).amount).toBeGreaterThan(
+      volleyDamage(map, archers, t2).amount,
+    );
   });
 });
 
 describe('where damage lands', () => {
   const unit = createUnit('B1', 'B', 'infantry', 'medium', at(0, 0), S);
-  it('steady: all to endurance, the bleed share to HP', () => {
-    expect(applyDamage(unit, 'melee', 13.2)).toMatchObject({ endurance: 86.8, hp: 98.68 });
-    expect(applyDamage(unit, 'volley', 10)).toMatchObject({ endurance: 90, hp: 99.5 });
+  it('steady: melee and shock wear endurance, a share bleeds to HP; arrows thin the ranks', () => {
+    expect(applyDamage(unit, 'melee', 15)).toMatchObject({ endurance: 85, hp: 98.5 });
+    // Volleys take more HP than endurance (Nathan, 2026-12-11).
+    expect(applyDamage(unit, 'volley', 10)).toMatchObject({ endurance: 95, hp: 90 });
     expect(applyDamage(unit, 'shock', 60)).toMatchObject({ endurance: 40, hp: 88 });
   });
 
