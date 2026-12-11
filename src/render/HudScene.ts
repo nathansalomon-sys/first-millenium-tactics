@@ -20,11 +20,23 @@ import {
   type PhaseStatus,
   type PlanStatus,
   RESTART,
-  TOGGLE_AIM,
+  ACTION_CHOSEN,
+  BACK_TO_MENU,
 } from './BoardScene';
+import { ACTION_LABELS, type Action, type Mode } from './planning';
 import { px } from './screen';
 import { UI } from './theme';
 import { OWNER_STYLE } from './tokens';
+
+/** What to do next, shown while an action waits for a tap. */
+const MODE_HINTS: Record<Mode, string> = {
+  move: 'Tap a highlighted hex to move there',
+  face: 'Tap any hex to face toward it',
+  attack: 'Tap a ringed enemy to fight it',
+  shoot: 'Tap a red hex to shoot at it',
+  disengage: `Tap a ringed hex to back away (${rules.morale.events.disengaging} morale)`,
+};
+const MENU_ORDER: readonly Action[] = ['move', 'face', 'attack', 'shoot', 'disengage', 'hold'];
 
 /** Text colours for each side, matching the token fills but readable on the dark bar. */
 const PLAYER_TEXT: Record<PlayerId, string> = { A: '#8fb8f0', B: '#f08f80' };
@@ -46,7 +58,12 @@ export class HudScene extends Phaser.Scene {
   private mapName = '';
   private confirmButton!: Phaser.GameObjects.Text;
   private clearButton!: Phaser.GameObjects.Text;
-  private aimButton!: Phaser.GameObjects.Text;
+  private backButton!: Phaser.GameObjects.Text;
+  private menu = new Map<Action, Phaser.GameObjects.Text>();
+  private dialogCover!: Phaser.GameObjects.Rectangle;
+  private dialogText!: Phaser.GameObjects.Text;
+  private dialogSubmit!: Phaser.GameObjects.Text;
+  private dialogBack!: Phaser.GameObjects.Text;
   private warning!: Phaser.GameObjects.Text;
   private status: PlanStatus | null = null;
   private phase: PhaseStatus | null = null;
@@ -85,9 +102,33 @@ export class HudScene extends Phaser.Scene {
     this.info.setColor(UI.mutedText).setText('Tap a unit or a hex');
 
     // Order buttons, floating at the bottom right over the board.
-    this.confirmButton = this.button('Confirm orders', () => this.game.events.emit(CONFIRM_ORDERS));
+    this.confirmButton = this.button('Confirm orders', () => this.onConfirm());
     this.clearButton = this.button('Clear order', () => this.game.events.emit(CLEAR_ORDER));
-    this.aimButton = this.button('Shoot', () => this.game.events.emit(TOGGLE_AIM));
+    this.backButton = this.button('Back', () => this.game.events.emit(BACK_TO_MENU))
+      .setBackgroundColor(RESTART_BACKGROUND)
+      .setColor(UI.text);
+
+    // The selected unit's order menu, shown next to it on the board.
+    for (const action of MENU_ORDER) {
+      const item = this.add
+        .text(0, 0, ACTION_LABELS[action], {
+          fontFamily: UI.fontFamily,
+          fontSize: `${px(14)}px`,
+          fontStyle: 'bold',
+          color: '#1b1b1b',
+          backgroundColor: '#f4f1e6',
+          align: 'center',
+          padding: { x: px(12), y: px(8) },
+        })
+        .setOrigin(0, 0)
+        .setResolution(1)
+        .setVisible(false)
+        .setInteractive({ useHandCursor: true })
+        .on(Phaser.Input.Events.POINTER_UP, () => this.game.events.emit(ACTION_CHOSEN, action));
+      this.menu.set(action, item);
+    }
+    const menuWidth = Math.max(...[...this.menu.values()].map((t) => t.width));
+    for (const item of this.menu.values()) item.setFixedSize(menuWidth, 0);
     this.warning = this.add
       .text(0, 0, 'Careful: one of your units will be in that hex', {
         ...style,
@@ -131,6 +172,32 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0.5, 0.5)
       .setResolution(1);
 
+    // "Submit incomplete orders?" check before confirming.
+    this.dialogCover = this.add
+      .rectangle(0, 0, 1, 1, 0x000000, 0.6)
+      .setOrigin(0, 0)
+      .setVisible(false)
+      .setInteractive(); // swallows taps so nothing reaches the board
+    this.dialogCover.disableInteractive();
+    this.dialogText = this.add
+      .text(0, 0, '', { ...style, fontSize: `${px(18)}px`, align: 'center' })
+      .setOrigin(0.5, 1)
+      .setResolution(1)
+      .setVisible(false);
+    this.dialogSubmit = this.button('Submit anyway', () => {
+      this.closeDialog();
+      this.game.events.emit(CONFIRM_ORDERS);
+    }).setVisible(false);
+    this.dialogBack = this.button('Keep planning', () => this.closeDialog())
+      .setBackgroundColor(RESTART_BACKGROUND)
+      .setColor(UI.text)
+      .setVisible(false);
+    for (const b of [this.dialogSubmit, this.dialogBack]) b.disableInteractive();
+
+    // The rotate cover stays on top of everything.
+    this.children.bringToTop(this.rotateCover);
+    this.children.bringToTop(this.rotateText);
+
     this.layout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.game.events.on(HEX_SELECTED, this.show, this);
@@ -158,11 +225,18 @@ export class HudScene extends Phaser.Scene {
     this.confirmButton.setPosition(width - gap, height - gap);
     this.clearButton.setPosition(width - gap - this.confirmButton.width - gap, height - gap);
     const clearWidth = this.clearButton.visible ? this.clearButton.width + gap : 0;
-    this.aimButton.setPosition(
+    this.backButton.setPosition(
       width - gap - this.confirmButton.width - gap - clearWidth,
       height - gap,
     );
     this.warning.setPosition(width - gap, height - gap - this.confirmButton.height - gap);
+    this.layoutMenu();
+
+    this.dialogCover.setSize(width, height).setPosition(0, 0);
+    this.dialogCover.input?.hitArea.setSize(width, height);
+    this.dialogText.setPosition(width / 2, height / 2 - px(10)).setWordWrapWidth(width * 0.8);
+    this.dialogSubmit.setOrigin(0, 0).setPosition(width / 2 + gap / 2, height / 2 + px(6));
+    this.dialogBack.setOrigin(1, 0).setPosition(width / 2 - gap / 2, height / 2 + px(6));
 
     // The hand-over screen covers everything below the top bar.
     this.handoverCover.setSize(width, height - HEADER_HEIGHT).setPosition(0, HEADER_HEIGHT);
@@ -252,13 +326,11 @@ export class HudScene extends Phaser.Scene {
     this.clearButton.setVisible(
       planning && status !== null && status.selectedHasOrder && !status.confirmed,
     );
-    this.aimButton
-      .setVisible(planning && status !== null && (status.canAim || status.aiming))
-      .setText(status?.aiming ? 'Cancel shot' : 'Shoot');
+    this.backButton.setVisible(planning && status !== null && status.mode !== null);
     const hint = status?.friendlyFire
       ? 'Careful: one of your units will be in that hex'
-      : status?.canDisengage
-        ? `Engaged: tap a ringed hex to disengage (${rules.morale.events.disengaging} morale)`
+      : status?.mode
+        ? MODE_HINTS[status.mode]
         : null;
     this.warning.setVisible(planning && hint !== null);
     if (hint !== null) this.warning.setText(hint);
@@ -274,6 +346,63 @@ export class HudScene extends Phaser.Scene {
     } else {
       this.confirmButton.setText(`Confirm orders (${status.ordered}/${status.units})`);
     }
+  }
+
+  /** The order menu beside the selected unit, kept on screen and clear of the buttons. */
+  private layoutMenu(): void {
+    const status = this.status;
+    const planning = this.phase?.phase === 'planning';
+    const actions = planning && status !== null && status.unitAt !== null ? status.actions : [];
+    for (const [action, item] of this.menu) item.setVisible(actions.includes(action));
+    if (actions.length === 0 || status?.unitAt == null) return;
+    const { width, height } = this.scale;
+    const gap = px(4);
+    const items = MENU_ORDER.filter((a) => actions.includes(a)).map((a) => this.menu.get(a)!);
+    const itemWidth = items[0]!.width;
+    const itemHeight = items[0]!.height;
+    const total = items.length * itemHeight + (items.length - 1) * gap;
+    const offset = px(24); // clear of the unit's token
+    let x = status.unitAt.x + offset;
+    if (x + itemWidth > width - px(8)) x = status.unitAt.x - offset - itemWidth;
+    x = Phaser.Math.Clamp(x, px(8), width - px(8) - itemWidth);
+    const top = HEADER_HEIGHT + px(8);
+    const bottom = height - px(10) - this.confirmButton.height - px(8);
+    const y = Phaser.Math.Clamp(status.unitAt.y - total / 2, top, Math.max(top, bottom - total));
+    items.forEach((item, i) => item.setPosition(x, y + i * (itemHeight + gap)));
+  }
+
+  private onConfirm(): void {
+    const status = this.status;
+    if (status === null || status.confirmed) return;
+    if (status.unordered === 0) {
+      this.game.events.emit(CONFIRM_ORDERS);
+      return;
+    }
+    const n = status.unordered;
+    this.dialogText.setText(
+      `${n} ${n === 1 ? 'unit has' : 'units have'} no new order.\n` +
+        `${n === 1 ? 'It' : 'They'} will repeat last turn's order, or hold.`,
+    );
+    this.setDialog(true);
+  }
+
+  private closeDialog(): void {
+    this.setDialog(false);
+  }
+
+  private setDialog(open: boolean): void {
+    for (const o of [this.dialogCover, this.dialogText, this.dialogSubmit, this.dialogBack])
+      o.setVisible(open);
+    if (open) {
+      this.dialogCover.setInteractive();
+      this.dialogSubmit.setInteractive({ useHandCursor: true });
+      this.dialogBack.setInteractive({ useHandCursor: true });
+    } else {
+      this.dialogCover.disableInteractive();
+      this.dialogSubmit.disableInteractive();
+      this.dialogBack.disableInteractive();
+    }
+    this.layout();
   }
 
   private show(selection: Selection | null): void {
