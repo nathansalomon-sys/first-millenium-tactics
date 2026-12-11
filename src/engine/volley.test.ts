@@ -59,15 +59,17 @@ describe('volley orders', () => {
 });
 
 describe('volley phase (GDD → Resolution phases → 3)', () => {
-  it('hits the unit in the target hex: Volley 8 × morale 1.1 × front 0.6 at 2 hexes, ±15%', () => {
+  it('hits the unit in the target hex: Volley 8 × endurance 1.1 × front 0.6 × cover 0.5 at 2 hexes, ±15%', () => {
     const { state, events } = resolveTurn(match(lane(), [archers(2), target(4)]), [volley(4)], []);
     const v = volleyEvent(events)!;
     expect(v).toMatchObject({ unitId: 'A1', targetId: 'B1', arc: 'front' });
-    expect(v.amount / (8 * 1.1 * 0.6)).toBeGreaterThanOrEqual(0.85);
-    expect(v.amount / (8 * 1.1 * 0.6)).toBeLessThan(1.15);
+    // B1 is not engaged, so it blocks half (×0.5).
+    expect(v.amount / (8 * 1.1 * 0.6 * 0.5)).toBeGreaterThanOrEqual(0.85);
+    expect(v.amount / (8 * 1.1 * 0.6 * 0.5)).toBeLessThan(1.15);
     expect(unitById(state, 'A1').ammo).toBe(5);
-    expect(unitById(state, 'B1').endurance).toBeCloseTo(100 - v.amount, 6);
-    expect(unitById(state, 'B1').hp).toBeCloseTo(100 - v.amount * 0.05, 6);
+    // Arrows thin the ranks: half to endurance, all to HP (Nathan, 2026-12-11).
+    expect(unitById(state, 'B1').endurance).toBeCloseTo(100 - v.amount * 0.5, 6);
+    expect(unitById(state, 'B1').hp).toBeCloseTo(100 - v.amount, 6);
   });
 
   it('hits whatever enemy is in the hex after movement (decided 2026-12-10)', () => {
@@ -97,7 +99,7 @@ describe('volley phase (GDD → Resolution phases → 3)', () => {
     expect(unitById(state, 'A1').ammo).toBe(5);
   });
 
-  it('a target engaged in melee takes ×1.5 volley damage', () => {
+  it('engaged in melee takes ×1.5; a steady unit not engaged blocks half (×0.5)', () => {
     const free = volleyEvent(
       resolveTurn(match(lane(), [archers(2), target(6)], 9), [volley(6)], []).events,
     )!;
@@ -107,7 +109,7 @@ describe('volley phase (GDD → Resolution phases → 3)', () => {
       resolveTurn(match(lane(), [archers(2), target(6), fighter], 9), [volley(6)], []).events,
     )!;
     expect(engaged.arc).toBe('front');
-    expect(engaged.amount / free.amount).toBeCloseTo(1.5, 6);
+    expect(engaged.amount / free.amount).toBeCloseTo(1.5 / 0.5, 6);
   });
 
   it('range falloff and shooting into woods', () => {
