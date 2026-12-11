@@ -223,6 +223,8 @@ You only see enemies inside at least one of your units' vision range and line of
 - **What you see of an enemy:** its type, size, facing, and whether it is routing. Endurance shows only as a band: Fresh (above 66), Worn (33–66), Shaken (below 33). HP is hidden.
 - **Last-known markers:** when an enemy leaves your vision, a ghost marker stays at its last seen hex, showing the turn it was seen.
 - **Before the battle:** army composition and deployment are hidden from the opponent.
+- **Details (engineering readings, 2026-12-11):** the +2 vision from higher ground applies when the viewer stands higher than the hex it looks at, like the archers' range bonus. A ghost marker is dropped once its hex is back in sight and the enemy is not there, or when that enemy is destroyed or flees. Orders are checked against what the player can see, so a move planned into a hidden enemy is legal and stops when it meets the enemy, under the normal contact rule.
+- **Fog toggle (Nathan, 2026-12-10):** fog of war can be switched off for testing and A/B comparisons. It is a match setting, on by default.
 
 ## Timers & win conditions
 

@@ -28,6 +28,7 @@ import { type RngState, nextFloat } from './rng';
 import { type MeleeEvent, meleePhase } from './melee';
 import { type StatusEvent, moralePhase } from './morale';
 import { type RoutEvent, routPhase } from './rout';
+import { updateMemory, viewFor } from './vision';
 import { type ShockEvent, shockPhase } from './shock';
 import { type VolleyEvent, volleyPhase } from './volley';
 import { type MatchState, type Unit, isOnBoard } from './unit';
@@ -93,16 +94,20 @@ export function resolveTurn(
   ordersA: readonly Order[],
   ordersB: readonly Order[],
 ): TurnResult {
-  const orders = [...ordersForTurn(state, 'A', ordersA), ...ordersForTurn(state, 'B', ordersB)];
+  // With fog on, each player's orders are checked against what that player can
+  // see, so a path that runs into a hidden enemy is legal and simply stops there.
+  const views = { A: viewFor(state, 'A'), B: viewFor(state, 'B') };
+  const orders = [...ordersForTurn(views.A, 'A', ordersA), ...ordersForTurn(views.B, 'B', ordersB)];
   const fled = routPhase(state);
-  const moved = movementPhase(fled.state, orders, state);
+  const moved = movementPhase(fled.state, orders, (player) => views[player]);
   const shot = volleyPhase(moved.state, orders);
   const shocked = shockPhase(shot.state, moved.events);
   const fought = meleePhase(shocked.state, orders, [...fled.events, ...shocked.events]);
   const combat = [...shot.events, ...shocked.events, ...fought.events];
   const settled = moralePhase(fought.state, combat);
+  const seen = updateMemory(settled.state);
   return {
-    state: { ...settled.state, turn: state.turn + 1 },
+    state: { ...seen, turn: state.turn + 1 },
     events: [...fled.events, ...moved.events, ...combat, ...settled.events],
   };
 }
@@ -111,8 +116,8 @@ export function resolveTurn(
 function movementPhase(
   state: MatchState,
   orders: readonly Order[],
-  /** The state the orders were planned against (before rout movement). */
-  planned: MatchState = state,
+  /** The state each player planned against (before rout movement, through their fog). */
+  planned: (player: PlayerId) => MatchState = () => state,
 ): TurnResult {
   const events: TurnEvent[] = [];
   let rng = state.rng;
@@ -149,7 +154,7 @@ function movementPhase(
     if (order.kind === 'hold' || order.path === undefined || order.path.length < 2) continue;
     const unit = byId.get(order.unitId)!;
     const facingOrder = order.kind === 'move' ? order.facing : undefined;
-    const check = checkMove(planned, unit, order.path, facingOrder);
+    const check = checkMove(planned(unit.owner), unit, order.path, facingOrder);
     if (!check.ok) continue; // ordersForTurn already dropped illegal orders.
     movers.push({
       id: unit.id,

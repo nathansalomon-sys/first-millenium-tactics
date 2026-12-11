@@ -21,6 +21,10 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 | Size names       | `small`, `medium`, `large` in `src/data/sizes.json` | The GDD's MVP scope says "light, medium, heavy"; its tables say Small, Medium, Large. |
 | Data file shapes | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                            |
 
+## 2026-12-11
+
+- **Fog of war engine** (engineering readings to confirm). Vision +2 from higher ground applies when the viewer stands higher than the hex it looks at (same reading as the archers' range bonus). A ghost marker is dropped once its hex is in sight again and empty, or when that enemy is destroyed or flees. Orders are checked against each player's own view, so a move into a hidden enemy is legal and stops on contact. Fog is a match setting (`fog`), on by default; the board keeps it off until fog drawing lands.
+
 ## 2026-12-10
 
 - **Rout direction: home edge first** (Nathan). A routing unit takes the shortest way to the map edge nearest its deployment zone, each step closer to it and never ending next to a steady enemy, preferring the step farthest from the nearest enemy. A unit that cannot take its first step is cornered. Engineering choices to confirm: routing units flee one at a time in unit-id order; a unit on its edge with MP left runs off the map that turn; until fog of war exists every enemy counts as visible. GDD and BACKLOG updated.
