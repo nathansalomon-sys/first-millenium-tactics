@@ -24,10 +24,13 @@ export function unitCost(type: UnitType, size: UnitSize): number {
   return Math.round(units[type].baseCost * sizes[size].costMultiplier);
 }
 
-/** Damage multiplier from morale: x0.75 at 0, x1.0 at 50, x1.25 at 100. */
-export function moraleMultiplier(morale: number): number {
-  const { base, perMoralePoint } = rules.damage.moraleMultiplier;
-  return base + morale * perMoralePoint;
+/**
+ * Damage multiplier from the attacker's endurance (its fighting spirit; morale
+ * and endurance are one stat, Nathan 2026-12-11): x0.75 at 0, x1.1 when fresh at 100.
+ */
+export function enduranceMultiplier(endurance: number): number {
+  const { base, perEndurancePoint } = rules.damage.enduranceMultiplier;
+  return base + endurance * perEndurancePoint;
 }
 
 export type Arc = 'front' | 'flank' | 'rear';

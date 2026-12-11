@@ -44,7 +44,7 @@ describe('Disengage order (GDD → Disengage)', () => {
     );
   });
 
-  it('steps away, keeps facing the enemy, loses 10 morale, and fights no melee', () => {
+  it('steps away, keeps facing the enemy, loses 10 endurance, and fights no melee', () => {
     const { state, events } = resolveTurn(
       fighting(),
       [{ kind: 'disengage', unitId: 'A1', to: at(3, 1) }],
@@ -53,8 +53,9 @@ describe('Disengage order (GDD → Disengage)', () => {
     const a = unitById(state, 'A1');
     expect(a.position).toEqual(at(3, 1));
     expect(a.facing).toBe(EAST);
-    expect(a.morale).toBe(70 - 10);
-    expect(events).toContainEqual({ kind: 'disengaged', unitId: 'A1', moraleChange: -10 });
+    // 100 − 10 for disengaging, then +5 rest: it is no longer engaged.
+    expect(a.endurance).toBe(100 - 10 + 5);
+    expect(events).toContainEqual({ kind: 'disengaged', unitId: 'A1', enduranceChange: -10 });
     expect(events.some((e) => e.kind === 'melee')).toBe(false);
     expect(events.some((e) => e.kind === 'contact')).toBe(false);
   });
@@ -66,7 +67,7 @@ describe('Disengage order (GDD → Disengage)', () => {
     expect(unitById(state, 'A1').position).toEqual(at(3, 1));
   });
 
-  it('blocked by a friend who stays put: no step, no morale lost, and the fight goes on', () => {
+  it('blocked by a friend who stays put: no step, no endurance lost for it, and the fight goes on', () => {
     const friend = createUnit('A2', 'A', 'infantry', 'medium', at(3, 1), EAST);
     const s = match(lane(), [a1(), b1(), friend]);
     const { state, events } = resolveTurn(
@@ -75,18 +76,18 @@ describe('Disengage order (GDD → Disengage)', () => {
       [],
     );
     expect(unitById(state, 'A1').position).toEqual(at(4, 1));
-    expect(unitById(state, 'A1').morale).toBe(70);
+    expect(events.some((e) => e.kind === 'disengaged')).toBe(false);
     expect(events.some((e) => e.kind === 'blocked' && e.unitId === 'A1')).toBe(true);
     expect(events.some((e) => e.kind === 'melee' && e.unitId === 'A1')).toBe(true);
   });
 
-  it('morale never drops below 0', () => {
-    const shaky = { ...a1(), morale: 4 };
+  it('endurance never drops below 0, and a unit worn out by disengaging routs', () => {
+    const shaky = { ...a1(), endurance: 4 };
     const { state } = resolveTurn(
       match(lane(), [shaky, b1()]),
       [{ kind: 'disengage', unitId: 'A1', to: at(3, 1) }],
       [],
     );
-    expect(unitById(state, 'A1').morale).toBe(0);
+    expect(unitById(state, 'A1')).toMatchObject({ endurance: 0, status: 'routing' });
   });
 });

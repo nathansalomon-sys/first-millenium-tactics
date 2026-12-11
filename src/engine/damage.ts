@@ -3,7 +3,7 @@
  * attack would deal and where it lands, and leave it to the resolution phases
  * to decide who attacks whom.
  *
- *   melee / volley:  D = Atk × (HP / 100) × M_arc × M_terrain × M_morale × M_general × (1 − R_front) × U(0.85, 1.15)
+ *   melee / volley:  D = Atk × (HP / 100) × M_arc × M_terrain × M_endurance × M_general × (1 − R_front) × U(0.85, 1.15)
  *   shock:           S = Shock × M_size × M_arc × M_general × (1 − R_front)
  *
  * The functions here return D and S *before* the random spread, so tests can
@@ -12,7 +12,15 @@
  * Not yet: M_general is 1 until generals arrive (GDD → Army building &
  * generals).
  */
-import { type Arc, arcMultiplier, moraleMultiplier, rules, sizes, terrain, units } from '../data';
+import {
+  type Arc,
+  arcMultiplier,
+  enduranceMultiplier,
+  rules,
+  sizes,
+  terrain,
+  units,
+} from '../data';
 import { arcOf } from './facing';
 import { type Hex, hexDistance } from './hex';
 import { type GameMap, cellAt } from './map';
@@ -50,7 +58,7 @@ function frontReduction(defender: Unit, arc: Arc): number {
 
 /**
  * Everything in the melee/volley formula except Atk and the spread:
- * (HP / 100) × M_arc × M_terrain (elevation) × M_morale × (1 − R_front).
+ * (HP / 100) × M_arc × M_terrain (elevation) × M_endurance × (1 − R_front).
  */
 export function attackMultiplier(
   map: GameMap,
@@ -62,7 +70,7 @@ export function attackMultiplier(
     (attacker.hp / 100) *
     arcMultiplier(attacker.type, arc) *
     elevationMultiplier(map, attacker.position, defender.position) *
-    moraleMultiplier(attacker.morale) *
+    enduranceMultiplier(attacker.endurance) *
     (1 - frontReduction(defender, arc));
   return { multiplier, arc };
 }
@@ -85,7 +93,9 @@ export function meleeDamage(map: GameMap, attacker: Unit, defender: Unit): Damag
 /**
  * Volley damage, before the spread: range falloff and shooting into woods on
  * top. A target that is engaged in melee can't watch for arrows and takes
- * ×1.5 (decided 2026-12-10).
+ * ×1.5 (decided 2026-12-10); a steady unit that is not engaged raises its
+ * shields or takes cover and blocks half (Nathan, 2026-12-11). A routing unit
+ * gets no cover.
  */
 export function volleyDamage(
   map: GameMap,
@@ -101,7 +111,11 @@ export function volleyDamage(
   const falloff: Record<string, number> = rules.volley.rangeFalloff;
   const into = cellAt(map, defender.position)?.terrain ?? 'open';
   const cover = terrain[into as keyof typeof terrain].volleyIntoMultiplier;
-  const engaged = defenderEngaged ? rules.volley.engagedTargetMultiplier : 1;
+  const engaged = defenderEngaged
+    ? rules.volley.engagedTargetMultiplier
+    : defender.status === 'steady'
+      ? rules.volley.notEngagedTargetMultiplier
+      : 1;
   return {
     amount: volley.attack * multiplier * (falloff[String(range)] ?? 0) * cover * engaged,
     arc,
@@ -109,7 +123,7 @@ export function volleyDamage(
 }
 
 /**
- * Shock damage from a charge. It does not depend on HP or morale. Cavalry
+ * Shock damage from a charge. It does not depend on HP or endurance. Cavalry
  * shock is halved when charging an infantry front, into woods, or uphill, and
  * these penalties stack.
  */
@@ -137,18 +151,20 @@ export function rollSpread(rng: RngState): Roll<number> {
 }
 
 /**
- * Where damage lands (GDD → Combat model). A steady unit takes it all on
- * endurance plus a bleed share on HP; a routing unit takes it all on HP.
+ * Where damage lands (GDD → Combat model). A steady unit splits it between
+ * endurance and HP by attack kind: melee and shock mostly wear endurance down,
+ * while arrows thin the ranks, so volleys are the only attack that takes more
+ * HP than endurance (Nathan, 2026-12-11). A routing unit takes it all on HP.
  * Neither goes below 0.
  */
 export function applyDamage(unit: Unit, kind: AttackKind, amount: number): Unit {
   if (unit.status === 'routing') {
     return { ...unit, hp: Math.max(0, unit.hp - amount) };
   }
-  const bleed = rules.damage.bleedToHpWhileSteady[kind];
+  const split = rules.damage.steadyDamageSplit[kind];
   return {
     ...unit,
-    endurance: Math.max(0, unit.endurance - amount),
-    hp: Math.max(0, unit.hp - amount * bleed),
+    endurance: Math.max(0, unit.endurance - amount * split.endurance),
+    hp: Math.max(0, unit.hp - amount * split.hp),
   };
 }

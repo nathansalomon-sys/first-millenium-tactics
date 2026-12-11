@@ -18,6 +18,7 @@ A 1v1 hex-based tactics game where each player commands a first-millennium army 
 
 - **Feel like a commander.** The decisions are about positioning, timing, flanks, managing armies, and when to commit reserves, not micro-managing individual soldiers.
 - **Historically grounded.** Morale and cohesion decide battles. Most losses happen once a unit breaks and is pursued. Flank and rear attacks are decisive.
+- **Endurance matters most (Nathan, 2026-12-11).** Morale and endurance are one stat. You win by draining the enemy's endurance, then crushing their HP as they rout. Arrows are the only attack that takes more HP than endurance, because they actually thin the ranks. If panic never triggers, that is fine.
 - **Readable and fast.** One unit per hex, Fire Emblem-level control, and a match capped at 25 minutes.
 - **Realistic over arcade (decided 2026-12-10).** When a rule could go either way, choose the more realistic mechanic over the more game-like one.
 
@@ -70,8 +71,7 @@ There are three unit types, each with one defining trait. Each type comes in thr
 **Stats every unit has**
 
 - **HP:** permanent strength (men and horses). It scales damage dealt and never regenerates.
-- **Endurance (0–100):** cohesion. It acts as a shield in front of HP. At 0, the unit routs.
-- **Morale (0–100, starts at 70):** fighting spirit. It scales damage and decides initiative.
+- **Endurance (0–100, starts at 100):** cohesion and fighting spirit. Morale and endurance are one stat (Nathan, 2026-12-11). It acts as a shield in front of HP, scales the damage the unit deals and decides initiative. At 0, the unit routs.
 - **MP:** movement points per turn.
 - **Melee, Shock, Volley, Range, Vision, Ammo:** see the tables in Draft balance tables.
 
@@ -109,7 +109,7 @@ Each player spends a points budget (default 1,000, set per map) on up to 10 unit
 
 | General      | Style      | Passive buffs                                                                     |
 | ------------ | ---------- | --------------------------------------------------------------------------------- |
-| The Vanguard | Aggressive | Shock +15%; cavalry start with morale 80                                          |
+| The Vanguard | Aggressive | Shock +15%; cavalry start with morale 80 (to redefine: see open questions)        |
 | The Bulwark  | Defensive  | Infantry front damage reduction 50% (instead of 40%); endurance regen +3 per turn |
 | The Marksman | Ranged     | Archers +1 range and +2 ammo                                                      |
 
@@ -124,14 +124,14 @@ Both players give orders at the same time, then the engine resolves everything i
 - **Move:** a path, plus an optional turn at the end (see Turning). Without one, the unit faces the way it last stepped. Moving into an enemy-adjacent hex ends movement. If the unit moved far enough, this counts as a charge (see Shock).
 - **Hold:** stay in place; rotating is allowed. Optionally pick a melee target: an enemy to fight if it is next to the unit and in its front arc.
 - **Volley (archers only):** shoot a target hex in range and line of sight. Allowed after moving at most 1 hex; range and sight are measured from where the archers end up. The volley hits whatever unit is in the hex when it lands, after movement, friend or foe, so a unit that steps out dodges it and one that steps in takes it. An empty hex is a miss, and the ammo is spent either way. If a blocked step leaves the hex out of range or sight, the volley is not shot.
-- **Disengage (engaged units only):** step 1 hex away from the enemy, at a morale cost.
+- **Disengage (engaged units only):** step 1 hex away from the enemy, at an endurance cost.
 
 Units without a new order when the turn timer expires repeat their last order. Engaged units stay engaged.
 
 **Resolution phases**
 
 1. **Rout movement.** Routing units flee automatically.
-2. **Movement.** Moves happen in ticks of 1 MP, so faster units cover more ground and reach flanks first. If two units want the same hex in the same tick, initiative decides: higher morale moves first, then the smaller unit (fewer HP), then a seeded random roll. The loser stops in its previous hex.
+2. **Movement.** Moves happen in ticks of 1 MP, so faster units cover more ground and reach flanks first. If two units want the same hex in the same tick, initiative decides: higher endurance moves first, then the smaller unit (fewer HP), then a seeded random roll. The loser stops in its previous hex.
    - A unit enters a hex on the tick its full cost has been paid, so a 2 MP woods hex takes two ticks.
    - A unit may enter a hex that another unit leaves in the same tick, so columns can march nose to tail. Two units that would swap hexes both stop instead, and a unit cannot pass through an enemy.
    - A unit may plan a path through a friend's hex. If that hex is still occupied when the unit wants to step in, it stops where it is.
@@ -139,23 +139,23 @@ Units without a new order when the turn timer expires repeat their last order. E
 3. **Volleys.** All archers fire at once.
 4. **Shock.** Units that charged into contact this turn apply their shock damage.
 5. **Melee.** Every engaged unit attacks one enemy: the one it charged; otherwise the target picked in its Hold order, if that enemy is in its front arc; otherwise the enemy in its front arc with the lowest endurance (a seeded roll breaks ties). A unit with no enemy in its front arc strikes no one. A unit hit from several sides still strikes back at only one of them, which is what makes flanking pay.
-6. **Morale & status.** Routs trigger, morale events apply, rallies are checked and endurance regenerates.
+6. **Morale & status.** Routs trigger, morale events apply to endurance, rallies are checked and endurance regenerates.
 7. **Visibility.** Fog of war updates for both players.
 
 ## Combat model
 
-Damage hits endurance first. While endurance holds, only a small "bleed" share reaches HP. Once a unit breaks, damage goes straight to HP. This reproduces how ancient battles went: long, low-casualty pressure, then collapse and slaughter.
+Damage hits endurance first. While endurance holds, only a small "bleed" share of melee and shock reaches HP. Arrows are the exception: they thin the ranks, so they take more HP than endurance. Once a unit breaks, damage goes straight to HP. This reproduces how ancient battles went: long, low-casualty pressure, then collapse and slaughter.
 
 **Damage formula (melee and volleys)**
 
 ```text
-D = Atk × (HP_attacker / 100) × M_arc × M_terrain × M_morale × M_general × (1 − R_front) × U(0.85, 1.15)
+D = Atk × (HP_attacker / 100) × M_arc × M_terrain × M_endurance × M_general × (1 − R_front) × U(0.85, 1.15)
 ```
 
 - **Atk:** the unit's Melee or Volley value.
 - **M_arc:** front ×1.0, flank ×1.5, rear ×2.0. Cavalry attacking: flank ×2.0, rear ×2.5.
 - **M_terrain:** from the terrain table (uphill, downhill, woods), multiplied together.
-- **M_morale:** 0.75 + morale / 200. That gives ×0.75 at morale 0, ×1.0 at 50 and ×1.25 at 100.
+- **M_endurance:** 0.75 + 0.35 × endurance / 100. That gives ×1.1 for a fresh unit (endurance 100) down to ×0.75 at 0, so tired units hit softer. It replaces the old morale multiplier, keeping a fresh unit's damage at today's level (×1.1, as at the old starting morale of 70).
 - **R_front:** the defender's front damage reduction, applied only to front-arc hits (infantry 0.40, others 0).
 - **U(0.85, 1.15):** a seeded random spread of ±15%.
 
@@ -164,7 +164,7 @@ D = Atk × (HP_attacker / 100) × M_arc × M_terrain × M_morale × M_general ×
 | Unit state                    | To endurance  | To HP                                              |
 | ----------------------------- | ------------- | -------------------------------------------------- |
 | Steady (endurance > 0), melee | 100% of D     | 10% of D                                           |
-| Steady, volley                | 100% of D     | 5% of D                                            |
+| Steady, volley                | 50% of D      | 100% of D                                          |
 | Steady, shock                 | 100% of shock | 20% of shock                                       |
 | Routing                       | —             | 100% of D, always resolved as a rear attack (×2.0) |
 
@@ -176,34 +176,34 @@ S = Shock_type × M_size × M_arc × M_general × (1 − R_front)
 
 Cavalry shock is ×0.5 when charging an infantry unit's front arc, into woods, or uphill. These penalties stack.
 
-**Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes ×0.6. Into woods ×0.5. A unit engaged in melee can't watch for arrows and takes ×1.5 volley damage (decided 2026-12-10). Friendly units do not block volleys; woods, mountains and higher hills do.
+**Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes ×0.6. Into woods ×0.5. A unit engaged in melee can't watch for arrows and takes ×1.5 volley damage (decided 2026-12-10). A steady unit that is not engaged raises its shields or takes cover and takes ×0.5 (Nathan, 2026-12-11: "a non-engaged unit should be able to protect itself from most of the damage"). A routing unit gets no cover. Friendly units do not block volleys; woods, mountains and higher hills do.
 
-**Worked example.** A Medium infantry unit (Melee 20, morale 70) attacks another infantry unit's front on open ground: 20 × 1.0 × 1.0 × 1.1 × 0.6 ≈ 13 endurance and about 1.3 HP per turn. The defender breaks in about 8 turns. The same attack into the flank deals 20 × 1.5 × 1.1 = 33 per turn and breaks it in about 3 turns.
+**Worked example.** A fresh Medium infantry unit (Melee 20, endurance 100) attacks another infantry unit's front on open ground: 20 × 1.0 × 1.0 × 1.1 × 0.6 ≈ 13 endurance and about 1.3 HP per turn. Two such units trading blows tire together, so each hits a little softer every turn, and one breaks on turn 9 or 10. The same attack into the flank deals 20 × 1.5 × 1.1 = 33 per turn and breaks it in about 3 turns.
 
 ## Morale, engagement, rout & rally
 
-Units commit by engaging, break when endurance runs out, and can recover if left alone. Morale is the army's mood across the battle. Endurance is a unit's cohesion in the current fight.
+Units commit by engaging, break when endurance runs out, and can recover if left alone. Morale and endurance are one stat, endurance (Nathan, 2026-12-11): the morale events below add to it or take from it.
 
 **Engagement.** A unit is engaged when it is adjacent to an enemy and either side has it in its front arc, or when it fought in melee this turn. Engaged units have 1 MP and no free turning step, so they can rotate one facing step (60°) or disengage.
 
-**Disengage.** The unit steps 1 hex away into a hex that is not adjacent to an enemy, and loses 10 morale. It backs away, keeping its facing toward the enemy. It may step onto any passable ground, whatever the hex's MP cost (decided 2026-12-10). An engaged unit cannot take a normal Move; if its step is blocked (a friend still in the hex), it stays engaged and loses no morale.
+**Disengage.** The unit steps 1 hex away into a hex that is not adjacent to an enemy, and loses 10 endurance. It backs away, keeping its facing toward the enemy. It may step onto any passable ground, whatever the hex's MP cost (decided 2026-12-10). An engaged unit cannot take a normal Move; if its step is blocked (a friend still in the hex), it stays engaged and loses no endurance.
 
 **Morale events**
 
-| Event                                       | Morale change |
+| Event                                       | Endurance change |
 | ------------------------------------------- | ------------- |
 | A friendly unit routs within 2 hexes        | −10           |
 | A friendly unit is destroyed within 3 hexes | −10           |
 | Disengaging                                 | −10           |
-| Attacked in the flank this turn             | −5            |
+| Attacked in the flank this turn             | 0 (was −5)       |
 | Attacked in the rear this turn              | −10           |
 | An adjacent enemy unit routs                | +10           |
 
-Flank and rear hits count per attacking enemy unit, volleys included, so a unit hit in the flank by two enemies loses 10. One attacker that hits twice in a turn (shock, then melee) counts once, at its worst arc (decided 2026-12-10). Each rout or loss nearby counts on its own.
+Flank and rear hits count per attacking enemy unit, volleys included, so a unit hit in the rear by two enemies loses 20. Flank hits cost nothing extra since 2026-12-11 (Nathan), so a cavalry flank charge stays decisive without breaking a fresh unit outright; the row stays in the data for tuning. One attacker that hits twice in a turn (shock, then melee) counts once, at its worst arc (decided 2026-12-10). Each rout or loss nearby counts on its own. Morale events only reach steady units: a routing unit is already broken.
 
-**Endurance regen.** Units gain +5 endurance per turn if they were neither engaged nor shot that turn, and none if their morale is below 25.
+**Endurance regen.** Units gain +5 endurance per turn if they were neither engaged nor shot that turn, and none if their endurance is below 25.
 
-**Rout.** A unit routs when its endurance reaches 0, its HP drops below 20% of its starting HP (only the first time it does, so a rallied unit can fight on; Nathan, 2026-12-11), or its morale ends the turn below 20 (panic, decided 2026-12-11; the threshold is a first value to tune). A panic rout applies the usual rout morale events at once, so panic can spread to neighbours, who rout at the next turn's check if they fall below 20. A routing unit:
+**Rout.** A unit routs when its endurance reaches 0, or when its HP drops below 20% of its starting HP. The HP trigger fires only the first time a unit drops below 20%, and is used up if that happens while the unit is already routing, so a rallied unit fights on until its endurance runs out (Nathan, 2026-12-11). There is no separate panic rout. A unit that morale events bring to 0 endurance routs that turn, and its rout applies the usual events at once; units those bring to 0 rout at the next turn's check, so a collapse spreads turn by turn. A routing unit:
 
 - leaves the player's control;
 - flees automatically with MP −1 (minimum 1), away from the nearest visible enemy and toward its own deployment edge. Home edge first (decided 2026-12-10): it takes the shortest way to the map edge nearest its deployment zone. Each step must bring it closer to that edge and must not end next to a steady enemy; among such steps it takes the one farthest from the nearest enemy. If it cannot take even its first step, it is cornered and stays put. Routing units flee one at a time in unit order;
@@ -212,7 +212,7 @@ Flank and rear hits count per attacking enemy unit, volleys included, so a unit 
 - takes all damage straight to HP, always as a rear attack (×2.0);
 - is removed from the match if it leaves the map. Its remaining HP counts as lost.
 
-**Rally.** A routing unit that goes 2 consecutive turns without being attacked or shot rallies at the end of the turn. It returns at endurance 30 and morale 40, under player control from the next turn.
+**Rally.** A routing unit that goes 2 consecutive turns without being attacked or shot rallies at the end of the turn. It regains 30 endurance, added to whatever it kept, and is under player control from the next turn. Friendly fire counts as being shot (Nathan, 2026-12-11).
 
 ## Fog of war & visibility
 
@@ -251,7 +251,6 @@ Base stats for Medium units. Apply the size modifiers from Units for Small and L
 | ---------------------- | -------- | ------------ | ------- |
 | HP                     | 100      | 100          | 100     |
 | Endurance              | 100      | 100          | 100     |
-| Starting morale        | 70       | 70           | 70      |
 | MP                     | 3        | 3            | 6       |
 | Melee (Atk)            | 20       | 6            | 16      |
 | Shock                  | 12       | 0            | 30      |
@@ -266,8 +265,8 @@ Base stats for Medium units. Apply the size modifiers from Units for Small and L
 **Targets to check in playtests**
 
 - A frontal infantry clash should take about 6–10 turns to break one side. A flank attack should break it in about 3.
-- A Medium cavalry charge into a flank (30 × 1.5 = 45 endurance) plus one round of melee should leave the target Shaken but not routed.
-- Against a shield wall that is free to watch for arrows, archers barely dent its front over their 6 volleys (it stays Fresh). Against infantry engaged in melee, 6 front volleys from 2 hexes wear it down to Worn without breaking it alone (decided 2026-12-10).
+- A fresh Medium cavalry charge into an infantry flank (30 × 2.0 = 60 shock) plus one round of melee should leave the target Shaken but not routed. A flank hit costs no extra endurance, so the charge breaks it only on a top roll (Nathan, 2026-12-11).
+- Arrows thin the ranks without breaking cohesion. A shield wall free to watch for arrows blocks most of 6 front volleys from 2 hexes (it keeps over 80% of its HP) and stays Fresh. Infantry engaged in melee takes the full brunt, losing about half its HP, and still stays Fresh (Nathan, 2026-12-11, replacing the 2026-12-10 target).
 - A typical match should reach a decision in about 15–20 turns, inside the 25-minute cap.
 
 ## Visual direction
@@ -344,6 +343,10 @@ Added on 2026-11-14 while setting up the repo:
 - **Size names.** The MVP scope says "light, medium, heavy"; the size table and everything after it say Small, Medium, Large. Which names does the game use? The data files use `small`, `medium`, `large` until this is settled.
 - **Timers outside online play.** Do the turn, player and match timers apply in pass-and-play and against the AI, or only online?
 - **Woods melee penalty.** "Cavalry shock ×0.5 and melee ×0.7 in woods" is read as applying to cavalry only. Confirm, or should every unit's melee be ×0.7 in woods?
+
+Added on 2026-12-11:
+
+- **The Vanguard's morale buff.** "Cavalry start with morale 80" no longer means anything now that morale is endurance, which every unit starts at 100. What should the Vanguard give cavalry instead?
 
 ## Changes from the project doc
 

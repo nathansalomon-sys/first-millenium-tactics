@@ -34,7 +34,7 @@ const MODE_HINTS: Record<Mode, string> = {
   face: 'Tap any hex to face toward it',
   attack: 'Tap a ringed enemy to fight it',
   shoot: 'Tap a red hex to shoot at it',
-  disengage: `Tap a ringed hex to back away (${rules.morale.events.disengaging} morale)`,
+  disengage: `Tap a ringed hex to back away (${rules.endurance.events.disengaging} endurance)`,
 };
 const MENU_ORDER: readonly Action[] = ['move', 'face', 'attack', 'shoot', 'disengage', 'hold'];
 
@@ -437,7 +437,7 @@ export function describeCell(cell: Cell): string {
 
 const FACING_NAMES = ['SE', 'S', 'SW', 'NW', 'N', 'NE'] as const;
 
-/** One line describing a unit, e.g. "Blue · Medium Infantry · HP 100 · End 100 · Morale 70 · 3 MP". */
+/** One line describing a unit, e.g. "Blue · Medium Infantry · HP 100 · End 100 · 3 MP". */
 export function describeUnit(unit: Unit): string {
   const owner = unit.owner === 'A' ? 'Blue' : 'Red';
   const parts = [
@@ -445,7 +445,6 @@ export function describeUnit(unit: Unit): string {
     `${sizes[unit.size].name} ${units[unit.type].name}`,
     `HP ${unit.hp}`,
     `End ${unit.endurance}`,
-    `Morale ${unit.morale}`,
     `${mpOf(unit)} MP`,
     `Facing ${FACING_NAMES[unit.facing]}`,
   ];
