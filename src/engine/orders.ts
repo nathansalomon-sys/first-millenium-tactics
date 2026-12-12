@@ -3,8 +3,8 @@
  * engine checks (GDD → Turn structure → Orders). The client, the AI and later
  * the server all give orders this way.
  *
- * This covers Move, Hold (with an optional melee target), Volley and
- * Disengage.
+ * This covers Move, Hold (with an optional melee target), Volley, Disengage
+ * and Pursue.
  */
 import type { Facing } from './facing';
 import { turnCost, turnSteps } from './facing';
@@ -60,7 +60,19 @@ export interface DisengageOrder {
   readonly to: Hex;
 }
 
-export type Order = MoveOrder | HoldOrder | VolleyOrder | DisengageOrder;
+/**
+ * Chase a routing enemy (Nathan, 2026-12-11). It resolves after rout movement:
+ * the unit heads for the cheapest free hex next to where the target fled to,
+ * and fights it if it gets there (src/engine/range.ts → pursuitPath).
+ */
+export interface PursueOrder {
+  readonly kind: 'pursue';
+  readonly unitId: string;
+  /** The routing enemy to chase. */
+  readonly target: string;
+}
+
+export type Order = MoveOrder | HoldOrder | VolleyOrder | DisengageOrder | PursueOrder;
 
 export interface InvalidOrder {
   readonly order: Order;
@@ -111,6 +123,14 @@ export function orderProblem(state: MatchState, player: PlayerId, order: Order):
     }
     case 'disengage':
       return disengageProblem(state, unit, order.to);
+    case 'pursue': {
+      const target = state.units.find((u) => u.id === order.target);
+      if (target === undefined) return `No unit "${order.target}" to pursue`;
+      if (target.owner === unit.owner) return 'Only an enemy unit can be pursued';
+      if (target.status !== 'routing') return 'Only a routing enemy can be pursued';
+      if (isEngaged(state, unit)) return 'An engaged unit cannot pursue; it must disengage first';
+      return null;
+    }
   }
 }
 

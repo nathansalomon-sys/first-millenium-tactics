@@ -14,6 +14,7 @@ import type { Arc } from '../data';
 import { applyDamage, shockDamage } from './damage';
 import { type RngState, nextFloat } from './rng';
 import type { TurnEvent, TurnResult } from './resolve';
+import type { Order } from './orders';
 import type { MatchState, Unit } from './unit';
 
 export interface ShockEvent {
@@ -25,10 +26,16 @@ export interface ShockEvent {
   readonly amount: number;
 }
 
-export function shockPhase(state: MatchState, movement: readonly TurnEvent[]): TurnResult {
+export function shockPhase(
+  state: MatchState,
+  movement: readonly TurnEvent[],
+  orders: readonly Order[] = [],
+): TurnResult {
   const byId = new Map(state.units.map((u) => [u.id, u]));
   let rng = state.rng;
   const events: ShockEvent[] = [];
+  const pursued = new Map<string, string>();
+  for (const o of orders) if (o.kind === 'pursue') pursued.set(o.unitId, o.target);
 
   const charges = movement
     .filter((e) => e.kind === 'contact' && e.charged)
@@ -37,7 +44,9 @@ export function shockPhase(state: MatchState, movement: readonly TurnEvent[]): T
     if (contact.kind !== 'contact') continue;
     const attacker = byId.get(contact.unitId)!;
     const enemies = contact.enemyIds.map((id) => byId.get(id)!).filter(isOnBoard);
-    const pick = weakest(enemies, rng);
+    // A pursuer charges the enemy it chased (Pursue order, Nathan 2026-12-11).
+    const chased = enemies.find((e) => e.id === pursued.get(attacker.id));
+    const pick = chased !== undefined ? { unit: chased, rng } : weakest(enemies, rng);
     rng = pick.rng;
     if (pick.unit === null) continue;
     const { amount, arc } = shockDamage(state.map, attacker, pick.unit);

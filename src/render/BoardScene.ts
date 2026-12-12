@@ -36,6 +36,8 @@ import {
   selectedDisengage,
   selectedRange,
   selectedAttackTargets,
+  selectedPursueTargets,
+  predictedFlights,
   selectedFaceFrom,
   selectedTargets,
   selectedUnit,
@@ -427,7 +429,9 @@ export class BoardScene extends Phaser.Scene {
                 ? ['Fled the field', '#ffb74d']
                 : e.kind === 'disengaged'
                   ? [`${e.enduranceChange} endurance`, '#ffffff']
-                  : null;
+                  : e.kind === 'morale' && e.cause === 'routerPassesThrough'
+                    ? [`${e.change} disordered`, '#ffb74d']
+                    : null;
       if (label === null) continue;
       this.floatText(this.hexPoint(where), label[0]!, label[1]!);
       shown++;
@@ -524,11 +528,26 @@ export class BoardScene extends Phaser.Scene {
     g.clear();
     const ghosts = this.facingLayer;
     ghosts.clear();
+    // Where each routing unit will run this turn: a faint dashed arrow (Pursue spec).
+    if (this.planning) {
+      for (const path of predictedFlights(this.match).values()) {
+        const points = path.map((h) => this.hexPoint(h));
+        g.lineStyle(HEX_SIZE * 0.08, 0xffffff, 0.75);
+        strokeDashed(g, points, HEX_SIZE * 0.25);
+        const end = points[points.length - 1]!;
+        g.lineStyle(HEX_SIZE * 0.06, 0xffffff, 0.75);
+        g.strokeCircle(end.x, end.y, HEX_SIZE * 0.3);
+      }
+    }
     for (const unit of this.match.units) {
       const order = this.plan.orders[unit.id];
       if (order === undefined) continue;
       const style = OWNER_STYLE[unit.owner];
-      if (order.kind === 'volley' || (order.kind === 'hold' && order.target !== undefined)) {
+      if (
+        order.kind === 'volley' ||
+        order.kind === 'pursue' ||
+        (order.kind === 'hold' && order.target !== undefined)
+      ) {
         this.drawTargetLine(unit, order);
       }
       if (order.kind === 'volley' && (order.path === undefined || order.path.length < 2)) continue;
@@ -587,6 +606,15 @@ export class BoardScene extends Phaser.Scene {
       to = order.target;
     } else if (order.kind === 'hold' && order.target !== undefined) {
       to = this.match.units.find((u) => u.id === order.target)?.position ?? null;
+    } else if (order.kind === 'pursue') {
+      // From the end of the chase to where the target is predicted to run.
+      const path = orderPath(this.match, order);
+      if (path !== undefined) from = path[path.length - 1]!;
+      const flight = predictedFlights(this.match).get(order.target);
+      to =
+        flight?.[flight.length - 1] ??
+        this.match.units.find((u) => u.id === order.target)?.position ??
+        null;
     }
     if (to === null) return;
     const a = this.hexPoint(from);
@@ -640,6 +668,9 @@ export class BoardScene extends Phaser.Scene {
         return;
       case 'attack':
         for (const e of selectedAttackTargets(this.match, this.plan)) ring(e.position, 0xe53935);
+        return;
+      case 'pursue':
+        for (const e of selectedPursueTargets(this.match, this.plan)) ring(e.position, 0xe53935);
         return;
       case 'face': {
         const from = selectedFaceFrom(this.match, this.plan);
@@ -857,6 +888,25 @@ function tracePolygon(g: Phaser.GameObjects.Graphics, points: Point[]): void {
   g.beginPath();
   points.forEach((pt, i) => (i === 0 ? g.moveTo(pt.x, pt.y) : g.lineTo(pt.x, pt.y)));
   g.closePath();
+}
+
+/** A dashed polyline: dashes of length `dash` with equal gaps. */
+function strokeDashed(g: Phaser.GameObjects.Graphics, points: Point[], dash: number): void {
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    for (let d = 0; d < length; d += dash * 2) {
+      const t0 = d / length;
+      const t1 = Math.min(1, (d + dash) / length);
+      g.lineBetween(
+        a.x + (b.x - a.x) * t0,
+        a.y + (b.y - a.y) * t0,
+        a.x + (b.x - a.x) * t1,
+        a.y + (b.y - a.y) * t1,
+      );
+    }
+  }
 }
 
 function strokePolyline(g: Phaser.GameObjects.Graphics, points: Point[]): void {
