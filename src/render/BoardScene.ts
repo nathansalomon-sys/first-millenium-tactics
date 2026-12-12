@@ -212,7 +212,8 @@ export class BoardScene extends Phaser.Scene {
     this.time.removeAllEvents();
     // The engine stays deterministic: the seed is picked once here and stored in the state.
     const seed = Math.floor(Math.random() * 0x7fffffff);
-    this.loop = newLoop(createMatch(this.map, seed));
+    // Fog stays off on the board until the fog drawing lands (next pull request).
+    this.loop = newLoop(createMatch(this.map, seed, { fog: false }));
     this.enterPhase();
   }
 

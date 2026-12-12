@@ -209,7 +209,7 @@ Flank and rear hits count per attacking enemy unit, volleys included, so a unit 
 **Rout.** A unit routs when its endurance reaches 0, or when its HP drops below 20% of its starting HP. The HP trigger fires only the first time a unit drops below 20%, and is used up if that happens while the unit is already routing, so a rallied unit fights on until its endurance runs out (Nathan, 2026-12-11). There is no separate panic rout. A unit that morale events bring to 0 endurance routs that turn, and its rout applies the usual events at once; units those bring to 0 rout at the next turn's check, so a collapse spreads turn by turn. A routing unit:
 
 - leaves the player's control;
-- flees automatically with MP −1 (minimum 1), away from the nearest visible enemy and toward its own deployment edge. Home edge first (decided 2026-12-10): it takes the shortest way to the map edge nearest its deployment zone. Each step must bring it closer to that edge and must not end next to a steady enemy; among such steps it takes the one farthest from the nearest enemy. If it cannot take even its first step, it is cornered and stays put. Routing units flee one at a time in unit order. Its first step each turn is always allowed, whatever the hex's MP cost, as with disengaging, so a slow unit is never stuck in front of woods (Nathan, 2026-12-11).
+- flees automatically with MP −1 (minimum 1), away from the nearest visible enemy and toward its own deployment edge. Home edge first (decided 2026-12-10): it takes the shortest way to the map edge nearest its deployment zone. Each step must bring it closer to that edge and must not end next to a steady enemy; among such steps it takes the one farthest from the nearest enemy its side can see (with fog on, a hidden enemy doesn't steer it; it still can't step next to one or into its hex). If it cannot take even its first step, it is cornered and stays put. Routing units flee one at a time in unit order. Its first step each turn is always allowed, whatever the hex's MP cost, as with disengaging, so a slow unit is never stuck in front of woods (Nathan, 2026-12-11).
 - does not attack, unless it is cornered and cannot move, in which case it strikes the weakest adjacent enemy, in any arc, at ×0.25 damage (decided 2026-12-10);
 - does not engage anyone, but moving next to it still ends a move, and enemies can strike it in melee;
 - may run through a friendly unit's hex if it can step out into a free hex the same turn, and never ends its flight there. It takes a free hex when one is as close to home. Each friend it runs through is disordered and loses 10 endurance in that turn's status phase, which can rout it; this is not an attack, so it doesn't reset a rally count (Nathan, 2026-12-11: "Yes, and disorder them");
@@ -222,11 +222,13 @@ Flank and rear hits count per attacking enemy unit, volleys included, so a unit 
 
 You only see enemies inside at least one of your units' vision range and line of sight. What you can see of an enemy is approximate.
 
-- **Vision range:** infantry 4 hexes, archers 5, cavalry 6 (cavalry are the natural scouts). Higher ground adds +2.
+- **Vision range:** every unit sees 7 hexes (Nathan, 2026-12-12), so cavalry cannot strike unseen across open ground. Higher ground adds +2.
 - **Line of sight:** a straight line from hex center to hex center. A hex in between blocks it if it is a mountain, higher than both ends, or woods (unless the viewer stands higher than the woods hex). The target hex itself never blocks, so archers can shoot into the first woods hex. A line running exactly along a hex edge is clear if either side is clear. Units inside woods are seen only from adjacent hexes. (Exact rule decided 2026-12-10.)
 - **What you see of an enemy:** its type, size, facing, and whether it is routing. Endurance shows only as a band: Fresh (above 66), Worn (33–66), Shaken (below 33). HP is hidden.
 - **Last-known markers:** when an enemy leaves your vision, a ghost marker stays at its last seen hex, showing the turn it was seen.
 - **Before the battle:** army composition and deployment are hidden from the opponent.
+- **Details (engineering readings, 2026-12-11):** the +2 vision from higher ground applies when the viewer stands higher than the hex it looks at, like the archers' range bonus. A ghost marker is dropped once its hex is back in sight and the enemy is not there, or when that enemy is destroyed or flees. Orders are checked against what the player can see, so a move planned into a hidden enemy is legal and stops when it meets the enemy, under the normal contact rule.
+- **Fog toggle (Nathan, 2026-12-10):** fog of war can be switched off for testing and A/B comparisons. It is a match setting, on by default.
 
 ## Timers & win conditions
 
@@ -259,7 +261,7 @@ Base stats for Medium units. Apply the size modifiers from Units for Small and L
 | Volley (Atk)           | —        | 8            | —       |
 | Range (hexes)          | —        | 2–4          | —       |
 | Ammo (volleys)         | —        | 6            | —       |
-| Vision (hexes)         | 4        | 5            | 6       |
+| Vision (hexes)         | 7        | 7            | 7       |
 | Front damage reduction | 30%      | 0%           | 0%      |
 | Melee damage taken     | ×1.0     | ×1.25        | ×1.0    |
 | Cost (pts)             | 100      | 90           | 160     |

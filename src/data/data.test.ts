@@ -97,6 +97,11 @@ describe('worked examples (GDD: Combat model, Draft balance tables)', () => {
     expect(units.cavalry.shock * sizes.medium.shockMultiplier * arc.flank).toBeCloseTo(45);
   });
 
+  it('every unit sees 7 hexes, +2 from higher ground (Nathan, 2026-12-12)', () => {
+    expect([units.infantry.vision, units.archers.vision, units.cavalry.vision]).toEqual([7, 7, 7]);
+    expect(rules.elevation.visionBonusFromHigherGround).toBe(2);
+  });
+
   it('cavalry has twice the infantry MP', () => {
     expect(units.cavalry.mp).toBe(2 * infantry.mp);
   });
