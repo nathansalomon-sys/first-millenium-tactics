@@ -34,10 +34,19 @@ const MODE_HINTS: Record<Mode, string> = {
   move: 'Tap a highlighted hex to move there',
   face: 'Tap any hex to face toward it',
   attack: 'Tap a ringed enemy to fight it',
+  pursue: 'Tap a routing enemy to chase it after it flees',
   shoot: 'Tap a red hex to shoot at it',
   disengage: `Tap a ringed hex to back away (${rules.endurance.events.disengaging} endurance)`,
 };
-const MENU_ORDER: readonly Action[] = ['move', 'face', 'attack', 'shoot', 'disengage', 'hold'];
+const MENU_ORDER: readonly Action[] = [
+  'move',
+  'face',
+  'attack',
+  'pursue',
+  'shoot',
+  'disengage',
+  'hold',
+];
 
 /** Text colours for each side, matching the token fills but readable on the dark bar. */
 const PLAYER_TEXT: Record<PlayerId, string> = { A: '#8fb8f0', B: '#f08f80' };

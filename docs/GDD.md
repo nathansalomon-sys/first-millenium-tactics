@@ -125,6 +125,7 @@ Both players give orders at the same time, then the engine resolves everything i
 - **Hold:** stay in place; rotating is allowed. Optionally pick a melee target: an enemy to fight if it is next to the unit and in its front arc.
 - **Volley (archers only):** shoot a target hex in range and line of sight. Allowed after moving at most 1 hex; range and sight are measured from where the archers end up. The volley hits whatever unit is in the hex when it lands, after movement, friend or foe, so a unit that steps out dodges it and one that steps in takes it. An empty hex is a miss, and the ammo is spent either way. If a blocked step leaves the hex out of range or sight, the volley is not shot.
 - **Disengage (engaged units only):** step 1 hex away from the enemy, at an endurance cost.
+- **Pursue (Nathan, 2026-12-11):** chase a routing enemy you can see. It resolves in the movement phase, after rout movement: the unit takes the cheapest path, with its full MP, to the free hex next to where the target fled to (a hex in its rear arc wins ties), and fights it in melee if it gets there, in any arc, with shock if it moved its charge distance. Out of reach, it ends as close as its MP allows. If the target is gone before movement, the unit holds. Like other orders, Pursue repeats on later turns until you give a new one, so the unit keeps chasing until the target is destroyed, rallies or leaves the map (Nathan, 2026-12-12). A unit engaged with a steady enemy can't pursue. While planning, each routing unit's predicted flight shows as a dashed arrow.
 
 Units without a new order when the turn timer expires repeat their last order. Engaged units stay engaged.
 
@@ -195,6 +196,7 @@ Units commit by engaging, break when endurance runs out, and can recover if left
 | ------------------------------------------- | ---------------- |
 | A friendly unit routs within 2 hexes        | −20 (was −10)    |
 | A friendly unit is destroyed within 3 hexes | −10              |
+| A routing friend runs through its hex       | −10              |
 | Disengaging                                 | −10              |
 | Attacked in the flank this turn             | 0 (was −5)       |
 | Attacked in the rear this turn              | −10              |
@@ -207,9 +209,10 @@ Flank and rear hits count per attacking enemy unit, volleys included, so a unit 
 **Rout.** A unit routs when its endurance reaches 0, or when its HP drops below 20% of its starting HP. The HP trigger fires only the first time a unit drops below 20%, and is used up if that happens while the unit is already routing, so a rallied unit fights on until its endurance runs out (Nathan, 2026-12-11). There is no separate panic rout. A unit that morale events bring to 0 endurance routs that turn, and its rout applies the usual events at once; units those bring to 0 rout at the next turn's check, so a collapse spreads turn by turn. A routing unit:
 
 - leaves the player's control;
-- flees automatically with MP −1 (minimum 1), away from the nearest visible enemy and toward its own deployment edge. Home edge first (decided 2026-12-10): it takes the shortest way to the map edge nearest its deployment zone. Each step must bring it closer to that edge and must not end next to a steady enemy; among such steps it takes the one farthest from the nearest enemy. If it cannot take even its first step, it is cornered and stays put. Routing units flee one at a time in unit order. Its first step each turn is always allowed, whatever the hex's MP cost, as with disengaging, so a slow unit is never stuck in front of woods (Nathan, 2026-12-11).
+- flees automatically with MP −1 (minimum 1), away from the nearest visible enemy and toward its own deployment edge. Home edge first (decided 2026-12-10): it takes the shortest way to the map edge nearest its deployment zone. Each step must bring it closer to that edge and must not end next to a steady enemy; among such steps it takes the one farthest from the nearest enemy its side can see (with fog on, a hidden enemy doesn't steer it; it still can't step next to one or into its hex). If it cannot take even its first step, it is cornered and stays put. Routing units flee one at a time in unit order. Its first step each turn is always allowed, whatever the hex's MP cost, as with disengaging, so a slow unit is never stuck in front of woods (Nathan, 2026-12-11).
 - does not attack, unless it is cornered and cannot move, in which case it strikes the weakest adjacent enemy, in any arc, at ×0.25 damage (decided 2026-12-10);
 - does not engage anyone, but moving next to it still ends a move, and enemies can strike it in melee;
+- may run through a friendly unit's hex if it can step out into a free hex the same turn, and never ends its flight there. It takes a free hex when one is as close to home. Each friend it runs through is disordered and loses 10 endurance in that turn's status phase, which can rout it; this is not an attack, so it doesn't reset a rally count (Nathan, 2026-12-11: "Yes, and disorder them");
 - takes all damage straight to HP, always as a rear attack (×2.0);
 - is removed from the match if it leaves the map. Its remaining HP counts as lost.
 

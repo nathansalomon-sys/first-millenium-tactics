@@ -67,7 +67,8 @@
       "disengaging": -10,
       "attackedInFlank": 0,
       "attackedInRear": -10,
-      "adjacentEnemyRouts": 10
+      "adjacentEnemyRouts": 10,
+      "routerPassesThrough": -10
     }
   },
   "rout": {

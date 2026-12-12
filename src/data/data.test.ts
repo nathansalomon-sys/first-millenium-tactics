@@ -158,6 +158,7 @@ describe('morale is endurance (Nathan, 2026-12-11)', () => {
       attackedInFlank: 0,
       attackedInRear: -10,
       adjacentEnemyRouts: 10,
+      routerPassesThrough: -10,
     });
     expect(rules.rally.regainsEndurance).toBe(30);
     expect(rules.endurance.noRegenBelow).toBe(25);

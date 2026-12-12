@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hexKey } from './hex';
 import { orderProblem } from './orders';
 import { resolveTurn } from './resolve';
+import { routPhase } from './rout';
 import { EAST, WEST, at, lane, match, moveAlong, unitById } from './testkit';
 import { type MatchState, type Unit, createUnit } from './unit';
 import {
@@ -122,5 +123,45 @@ describe('orders under fog', () => {
     const { state, events } = resolveTurn(s, [order], []);
     expect(unitById(state, 'A1').position).toEqual(at(4, 1));
     expect(events.some((e) => e.kind === 'contact' && e.unitId === 'A1')).toBe(true);
+  });
+});
+
+describe('fog meets rout and pursuit', () => {
+  // B1 (Red) routs east from (0,1). A1 (Blue) at (0,2) is in plain sight; A2
+  // (Blue) hides in the woods at (3,1), which Red cannot see from 3 hexes away.
+  const routing = (u: Unit): Unit => ({ ...u, status: 'routing', endurance: 0 });
+  const setup = (): MatchState =>
+    fogged(
+      match(lane('...w.......'), [
+        unit('A1', 'infantry', 0, 2),
+        unit('A2', 'infantry', 3, 1),
+        routing(unit('B1', 'infantry', 0, 1, WEST)),
+      ]),
+    );
+
+  it('a router steers away only from the enemies its side can see', () => {
+    const s = setup();
+    expect(isVisibleTo(s, 'B', unitById(s, 'A2'))).toBe(false);
+    const flight = routPhase(s).events;
+    const ends = (events: typeof flight) =>
+      events.flatMap((e) => (e.kind === 'fled' ? [e.to] : []));
+    // Seeing only A1, to its south, it veers north, away from A1...
+    expect(ends(flight)).toEqual([at(1, 1), at(2, 0)]);
+    // ...while with fog off, weighing A2 in the woods too, it goes south-east.
+    expect(ends(routPhase({ ...s, fog: false }).events)).toEqual([at(1, 1), at(2, 2)]);
+  });
+
+  it('a hidden router cannot be pursued: the order is dropped and the unit holds', () => {
+    // B1 routs inside the woods at (5,1); A1 at (2,1) cannot see it.
+    const s = fogged(
+      match(lane('.....w.....'), [
+        unit('A1', 'infantry', 2, 1),
+        routing(unit('B1', 'infantry', 5, 1, WEST)),
+      ]),
+    );
+    const order = { kind: 'pursue' as const, unitId: 'A1', target: 'B1' };
+    expect(orderProblem(viewFor(s, 'A'), 'A', order)).not.toBeNull();
+    const { state } = resolveTurn(s, [order], []);
+    expect(unitById(state, 'A1').position).toEqual(at(2, 1));
   });
 });
