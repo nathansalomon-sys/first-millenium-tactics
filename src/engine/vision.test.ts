@@ -20,12 +20,12 @@ const unit = (id: string, type: Unit['type'], col: number, row = 1, facing = EAS
 const fogged = (state: MatchState): MatchState => ({ ...state, fog: true });
 
 describe('vision range and sight (GDD → Fog of war)', () => {
-  it('infantry sees 4 hexes, archers 5, cavalry 6', () => {
+  it('every unit sees 7 hexes (Nathan, 2026-12-12)', () => {
     const map = lane();
     for (const [type, range] of [
-      ['infantry', 4],
-      ['archers', 5],
-      ['cavalry', 6],
+      ['infantry', 7],
+      ['archers', 7],
+      ['cavalry', 7],
     ] as const) {
       const v = unit('A1', type, 0);
       expect(visionRange(map, v, v.position, at(range, 1))).toBe(range);
@@ -37,8 +37,8 @@ describe('vision range and sight (GDD → Fog of war)', () => {
   it('higher ground adds 2', () => {
     const map = lane('...........', '10000000000');
     const v = unit('A1', 'infantry', 0);
-    expect(canSee(map, v, at(6, 1))).toBe(true);
-    expect(canSee(map, v, at(7, 1))).toBe(false);
+    expect(canSee(map, v, at(9, 1))).toBe(true);
+    expect(canSee(map, v, at(10, 1))).toBe(false);
   });
 
   it('a unit inside woods is seen only from next door; the woods also block sight past them', () => {
@@ -84,13 +84,13 @@ describe('what each player sees', () => {
 describe('last-known markers', () => {
   it('an enemy that drops out of sight leaves a ghost where it was last seen', () => {
     let s = updateMemory(
-      fogged(match(lane(), [unit('A1', 'infantry', 2, 1, WEST), unit('B1', 'infantry', 5)])),
+      fogged(match(lane(), [unit('A1', 'infantry', 2, 1, WEST), unit('B1', 'infantry', 8)])),
     );
     expect(ghosts(s, 'A')).toEqual([]);
-    // A1 falls back west; B1 at 5 hexes is now beyond its 4-hex vision.
+    // A1 falls back west; B1 at 8 hexes is now beyond its 7-hex vision.
     s = resolveTurn(s, [moveAlong(unitById(s, 'A1'), 0)], []).state;
     expect(ghosts(s, 'A').map((g) => [g.unitId, g.position, g.turn])).toEqual([
-      ['B1', at(5, 1), 1],
+      ['B1', at(8, 1), 1],
     ]);
   });
 

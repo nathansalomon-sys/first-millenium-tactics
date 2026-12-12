@@ -219,7 +219,7 @@ Flank and rear hits count per attacking enemy unit, volleys included, so a unit 
 
 You only see enemies inside at least one of your units' vision range and line of sight. What you can see of an enemy is approximate.
 
-- **Vision range:** infantry 4 hexes, archers 5, cavalry 6 (cavalry are the natural scouts). Higher ground adds +2.
+- **Vision range:** every unit sees 7 hexes (Nathan, 2026-12-12), so cavalry cannot strike unseen across open ground. Higher ground adds +2.
 - **Line of sight:** a straight line from hex center to hex center. A hex in between blocks it if it is a mountain, higher than both ends, or woods (unless the viewer stands higher than the woods hex). The target hex itself never blocks, so archers can shoot into the first woods hex. A line running exactly along a hex edge is clear if either side is clear. Units inside woods are seen only from adjacent hexes. (Exact rule decided 2026-12-10.)
 - **What you see of an enemy:** its type, size, facing, and whether it is routing. Endurance shows only as a band: Fresh (above 66), Worn (33–66), Shaken (below 33). HP is hidden.
 - **Last-known markers:** when an enemy leaves your vision, a ghost marker stays at its last seen hex, showing the turn it was seen.
@@ -258,7 +258,7 @@ Base stats for Medium units. Apply the size modifiers from Units for Small and L
 | Volley (Atk)           | —        | 8            | —       |
 | Range (hexes)          | —        | 2–4          | —       |
 | Ammo (volleys)         | —        | 6            | —       |
-| Vision (hexes)         | 4        | 5            | 6       |
+| Vision (hexes)         | 7        | 7            | 7       |
 | Front damage reduction | 30%      | 0%           | 0%      |
 | Melee damage taken     | ×1.0     | ×1.25        | ×1.0    |
 | Cost (pts)             | 100      | 90           | 160     |

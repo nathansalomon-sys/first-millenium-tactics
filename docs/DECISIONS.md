@@ -21,6 +21,10 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 | Size names       | `small`, `medium`, `large` in `src/data/sizes.json` | The GDD's MVP scope says "light, medium, heavy"; its tables say Small, Medium, Large. |
 | Data file shapes | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                            |
 
+## 2026-12-12
+
+- **Every unit sees 7 hexes** (Nathan picked the designer's recommendation on the fog card from the PR 42 review). Infantry, archers and cavalry all see 7 hexes (were 4/5/6); higher ground still adds 2. Cavalry threatens 7 hexes (6 MP plus contact), so on open ground it should never strike unseen. Surprise now comes from woods, hills and the river.
+
 ## 2026-12-11
 
 - **Fog of war engine** (engineering readings to confirm). Vision +2 from higher ground applies when the viewer stands higher than the hex it looks at (same reading as the archers' range bonus). A ghost marker is dropped once its hex is in sight again and empty, or when that enemy is destroyed or flees. Orders are checked against each player's own view, so a move into a hidden enemy is legal and stops on contact. Fog is a match setting (`fog`), on by default; the board keeps it off until fog drawing lands.
