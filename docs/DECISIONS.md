@@ -21,6 +21,10 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 | Size names       | `small`, `medium`, `large` in `src/data/sizes.json` | The GDD's MVP scope says "light, medium, heavy"; its tables say Small, Medium, Large. |
 | Data file shapes | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                            |
 
+## 2026-12-12
+
+- **Pursue keeps chasing** (Nathan, from QA's D1 on PR 41). With no new order, a Pursue order repeats like any other order, so the unit chases until its target is destroyed, rallies or leaves the map.
+
 ## 2026-12-11
 
 - **Pursue order** (Nathan picked "Add a Pursue order" on the PR 40 pursuit card; designer spec `fmt-design/specs/pursue-order.md`). Moves are checked against routers' positions before they flee, so a plain Move could never chase one. Pursue resolves after rout movement toward where the target fled, and the pursuer fights it in any arc if it catches it. No new numbers.
