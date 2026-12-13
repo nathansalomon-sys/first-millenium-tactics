@@ -116,3 +116,21 @@ export function deployView(match: MatchState, d: Deploy): MatchState {
   });
   return { ...match, units };
 }
+
+/** Roster entries of the same kind, grouped, in army order. */
+export function rosterGroups(
+  roster: readonly { readonly index: number; readonly label: string }[],
+): { label: string; count: number; first: number; indexes: number[] }[] {
+  const groups = new Map<
+    string,
+    { label: string; count: number; first: number; indexes: number[] }
+  >();
+  for (const e of roster) {
+    const g = groups.get(e.label);
+    if (g) {
+      g.count++;
+      g.indexes.push(e.index);
+    } else groups.set(e.label, { label: e.label, count: 1, first: e.index, indexes: [e.index] });
+  }
+  return [...groups.values()];
+}

@@ -92,6 +92,10 @@ import { ARC_TINT, OWNER_STYLE, drawGhost, drawOrderBadge, drawToken, facingAngl
 const HEX_SIZE = 48;
 /** Height of the HUD bar at the top of the screen, in canvas pixels. */
 export const HEADER_HEIGHT = px(34);
+/** While deploying, the board leaves this much room on the left for the "To place" list… */
+export const DEPLOY_ROSTER_WIDTH = px(190);
+/** …and this much at the bottom for the deployment buttons, so neither covers a hex. */
+export const DEPLOY_BAR_HEIGHT = px(48);
 /** Space kept around the board when it is fitted to the screen. */
 const FIT_MARGIN = px(8);
 /** Largest zoom: a hex about 100 CSS pixels across. */
@@ -149,6 +153,8 @@ export interface PhaseStatus {
   /** The planning player, or the one the device goes to. Null during playback. */
   readonly player: PlayerId | null;
   readonly turn: number;
+  /** True until both players have placed their units (deployment hand-overs too). */
+  readonly deploying: boolean;
 }
 
 /** Where a unit is drawn during playback, when that differs from its state. */
@@ -195,6 +201,8 @@ export class BoardScene extends Phaser.Scene {
   private zoom = 1;
   private center: Point = { x: 0, y: 0 };
   private atFit = true;
+  /** Screen space kept free of the board (the deployment panels). */
+  private inset = { left: 0, bottom: 0 };
 
   /** Touches and mouse buttons currently down, by pointer id, in screen pixels. */
   private down = new Map<number, Point>();
@@ -297,6 +305,15 @@ export class BoardScene extends Phaser.Scene {
     const phase = this.loop.phase;
     this.deploy =
       phase.kind === 'deploy' ? newDeploy(phase.player, armyOf(this.match, phase.player)) : null;
+    const inset =
+      this.deploy !== null
+        ? { left: DEPLOY_ROSTER_WIDTH, bottom: DEPLOY_BAR_HEIGHT }
+        : { left: 0, bottom: 0 };
+    if (inset.left !== this.inset.left || inset.bottom !== this.inset.bottom) {
+      this.inset = inset;
+      this.atFit = true;
+      this.layout();
+    }
     this.shown =
       phase.kind === 'playback'
         ? phase.from
@@ -327,6 +344,7 @@ export class BoardScene extends Phaser.Scene {
             ? phase.to
             : null,
       turn: phase.kind === 'playback' ? phase.from.turn : this.match.turn,
+      deploying: this.loop.toDeploy.length > 0,
     };
     // Deferred so the HUD scene has finished creating on the first call.
     this.time.delayedCall(0, () => {
@@ -1014,7 +1032,7 @@ export class BoardScene extends Phaser.Scene {
   /** World pixel to canvas pixel. */
   private toScreen(world: Point): Point {
     return {
-      x: (world.x - this.center.x) * this.zoom + this.view.width / 2,
+      x: (world.x - this.center.x) * this.zoom + this.view.width / 2 + this.inset.left,
       y: (world.y - this.center.y) * this.zoom + this.view.height / 2 + HEADER_HEIGHT,
     };
   }
@@ -1030,7 +1048,10 @@ export class BoardScene extends Phaser.Scene {
   // -------------------------------------------------------------------------
 
   private get view(): Size {
-    return { width: this.scale.width, height: Math.max(1, this.scale.height - HEADER_HEIGHT) };
+    return {
+      width: Math.max(1, this.scale.width - this.inset.left),
+      height: Math.max(1, this.scale.height - HEADER_HEIGHT - this.inset.bottom),
+    };
   }
 
   private get minZoom(): number {
@@ -1043,8 +1064,8 @@ export class BoardScene extends Phaser.Scene {
 
   /** Re-fit on resize or rotation; keep the player's zoom if they had zoomed in. */
   private layout(): void {
-    const { width, height } = this.scale;
-    this.cameras.main.setViewport(0, HEADER_HEIGHT, width, Math.max(1, height - HEADER_HEIGHT));
+    const view = this.view;
+    this.cameras.main.setViewport(this.inset.left, HEADER_HEIGHT, view.width, view.height);
     if (this.atFit) {
       this.zoom = this.minZoom;
       this.center = { x: this.board.width / 2, y: this.board.height / 2 };
@@ -1088,7 +1109,7 @@ export class BoardScene extends Phaser.Scene {
   // -------------------------------------------------------------------------
 
   private screenPoint(pointer: Phaser.Input.Pointer): Point {
-    return { x: pointer.x, y: pointer.y - HEADER_HEIGHT };
+    return { x: pointer.x - this.inset.left, y: pointer.y - HEADER_HEIGHT };
   }
 
   private onDown(pointer: Phaser.Input.Pointer): void {

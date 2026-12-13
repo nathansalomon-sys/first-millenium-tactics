@@ -15,6 +15,7 @@ import {
   CLEAR_ORDER,
   CONFIRM_ORDERS,
   HANDOVER_DONE,
+  DEPLOY_ROSTER_WIDTH,
   HEADER_HEIGHT,
   HEX_SELECTED,
   PHASE_CHANGED,
@@ -29,6 +30,7 @@ import {
   type DeployAction,
   type DeployStatus,
 } from './BoardScene';
+import { rosterGroups } from './deployment';
 import { ACTION_LABELS, type Action, type Mode } from './planning';
 import { px } from './screen';
 import { UI } from './theme';
@@ -305,7 +307,9 @@ export class HudScene extends Phaser.Scene {
     } else if (phase.phase === 'planning') {
       this.turnText.setText(`${turn} · ${name} plans`).setColor(PLAYER_TEXT[phase.player!]);
     } else if (phase.phase === 'handover') {
-      this.turnText.setText(`${turn} · pass to ${name}`).setColor(PLAYER_TEXT[phase.player!]);
+      this.turnText
+        .setText(`${phase.deploying ? 'Deployment' : turn} · pass to ${name}`)
+        .setColor(PLAYER_TEXT[phase.player!]);
       this.handoverText.setText(`Pass the device to ${name}`);
       this.handoverButton.setText(`I'm ${name}: show my board`);
     } else {
@@ -357,7 +361,8 @@ export class HudScene extends Phaser.Scene {
       return b;
     };
 
-    // Roster, top left.
+    // Roster, top left, in the column the board leaves free. Units of the same
+    // kind share one entry ("Medium Infantry ×4"); tapping it picks the next one.
     let y = HEADER_HEIGHT + gap;
     if (status.roster.length > 0) {
       const title = this.add.text(gap, y, 'To place', {
@@ -368,25 +373,19 @@ export class HudScene extends Phaser.Scene {
       this.deployPanel.add(title);
       y += title.height + px(4);
     }
-    // A second column when the list would run into the Restart button.
-    const top = y;
+    const groups = rosterGroups(status.roster);
     const bottom = height - gap - this.restartButton.height - gap;
-    let x0 = gap;
-    let colWidth = 0;
-    for (const entry of status.roster) {
+    const room = bottom - y;
+    const step = Math.min(px(31), room / Math.max(1, groups.length));
+    for (const g of groups) {
       const b = make(
-        entry.label,
-        emit({ kind: 'pick', index: entry.index }),
-        entry.index === status.selected,
+        g.count > 1 ? `${g.label} ×${g.count}` : g.label,
+        emit({ kind: 'pick', index: g.first }),
+        status.selected !== null && g.indexes.includes(status.selected),
       );
-      if (y + b.height > bottom) {
-        x0 += colWidth + px(6);
-        y = top;
-        colWidth = 0;
-      }
-      b.setPosition(x0, y);
-      colWidth = Math.max(colWidth, b.width);
-      y += b.height + px(4);
+      b.setFixedSize(DEPLOY_ROSTER_WIDTH - 2 * gap, Math.min(b.height, step - px(3)));
+      b.setPosition(gap, y);
+      y += step;
     }
 
     // Buttons, bottom right, right to left.

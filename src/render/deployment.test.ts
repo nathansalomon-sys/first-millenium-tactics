@@ -14,6 +14,7 @@ import {
   sendToRoster,
   tapHex,
   undo,
+  rosterGroups,
 } from './deployment';
 import { confirmDeployment, handOverDone, newLoop } from './hotseat';
 import { MAPS } from './maps';
@@ -116,5 +117,19 @@ describe('the deployment turn flow', () => {
     const after = applyDeployment(s, 'A', slots);
     expect(ghosts(after, 'B')).toEqual([]);
     expect(() => applyDeployment(s, 'A', [null])).toThrow();
+  });
+});
+
+describe('roster groups', () => {
+  it('groups units of the same kind in army order', () => {
+    const groups = rosterGroups([
+      { index: 0, label: 'Medium Infantry' },
+      { index: 1, label: 'Medium Cavalry' },
+      { index: 3, label: 'Medium Infantry' },
+    ]);
+    expect(groups).toEqual([
+      { label: 'Medium Infantry', count: 2, first: 0, indexes: [0, 3] },
+      { label: 'Medium Cavalry', count: 1, first: 1, indexes: [1] },
+    ]);
   });
 });
