@@ -19,8 +19,9 @@
  * friend it passes through loses 10 endurance in the status phase.
  *
  * Routing units move one at a time in unit-id order, so the result never
- * depends on the order units are listed in. Fog of war is not built yet, so
- * every enemy counts as visible.
+ * depends on the order units are listed in. With fog of war on, a router
+ * steers away only from the enemies its own side can see (GDD: "the nearest
+ * visible enemy").
  */
 import { rules } from '../data';
 import { facingAfterStep } from './facing';
@@ -28,6 +29,7 @@ import { type Hex, axialToOffset, directionTo, hexDistance, hexKey, neighbors } 
 import { type GameMap, type PlayerId, allHexes, deploymentZone, isPassable } from './map';
 import { stepCost } from './movement';
 import { adjacentEnemies } from './range';
+import { isVisibleTo } from './vision';
 import type { TurnResult } from './resolve';
 import { type MatchState, type Unit, isOnBoard, mpOf, unitAt } from './unit';
 
@@ -163,7 +165,9 @@ function bestStep(
   first: boolean,
   throughFriends: boolean,
 ): { hex: Hex; cost: number } | null {
-  const enemies = state.units.filter((u) => u.owner !== unit.owner && isOnBoard(u));
+  const enemies = state.units.filter(
+    (u) => u.owner !== unit.owner && isOnBoard(u) && isVisibleTo(state, unit.owner, u),
+  );
   const nearestEnemy = (h: Hex): number =>
     Math.min(Infinity, ...enemies.map((e) => hexDistance(h, e.position)));
   let best: { hex: Hex; cost: number; away: number; through: boolean } | null = null;

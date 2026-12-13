@@ -9,7 +9,7 @@
     "shock": 12,
     "chargeMinHexes": 1,
     "volley": null,
-    "vision": 4,
+    "vision": 7,
     "frontDamageReduction": 0.3,
     "meleeDamageTaken": 1.0
   },
@@ -28,7 +28,7 @@
       "rangeMax": 4,
       "ammo": 6
     },
-    "vision": 5,
+    "vision": 7,
     "frontDamageReduction": 0,
     "meleeDamageTaken": 1.25
   },
@@ -42,7 +42,7 @@
     "shock": 30,
     "chargeMinHexes": 2,
     "volley": null,
-    "vision": 6,
+    "vision": 7,
     "frontDamageReduction": 0,
     "meleeDamageTaken": 1.0
   }
