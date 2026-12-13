@@ -294,6 +294,9 @@ export class HudScene extends Phaser.Scene {
   }
 
   private onPhase(phase: PhaseStatus): void {
+    if (this.phase?.phase === 'deploy' && phase.phase !== 'deploy') {
+      this.info.setColor(UI.mutedText).setText('Tap a unit or a hex');
+    }
     this.phase = phase;
     const name = phase.player === null ? '' : OWNER_STYLE[phase.player].label;
     const turn = `Turn ${phase.turn}`;
@@ -309,7 +312,7 @@ export class HudScene extends Phaser.Scene {
       this.turnText.setText(`${turn} · moves playing out`).setColor(UI.text);
     }
     const covered = phase.phase === 'handover';
-    this.info.setVisible(phase.phase === 'planning');
+    this.info.setVisible(phase.phase === 'planning' || phase.phase === 'deploy');
     this.handoverCover.setVisible(covered);
     this.handoverText.setVisible(covered);
     this.handoverButton.setVisible(covered);
@@ -323,6 +326,8 @@ export class HudScene extends Phaser.Scene {
 
   private onDeploy(status: DeployStatus): void {
     this.deployStatus = status;
+    // The hint sits in the header bar, so it never covers the deployment zone.
+    this.info.setColor(UI.mutedText).setText(deployHint(status));
     this.layout();
   }
 
@@ -398,27 +403,18 @@ export class HudScene extends Phaser.Scene {
       row(make('⟳', emit({ kind: 'rotate', by: 1 })));
       row(make('⟲', emit({ kind: 'rotate', by: -1 })));
     }
-    const hint = status.complete
-      ? 'All placed. Tap a unit to adjust it, or confirm'
-      : status.selected !== null && !status.selectedPlaced
-        ? 'Tap a lit hex to place the selected unit'
-        : 'Tap a unit in the list, or one on the board';
-    const t = this.add
-      .text(width - gap, height - gap - px(40), hint, {
-        fontFamily: UI.fontFamily,
-        fontSize: `${px(13)}px`,
-        color: UI.text,
-        backgroundColor: '#151916',
-        padding: { x: px(8), y: px(4) },
-      })
-      .setOrigin(1, 1);
-    this.deployPanel.add(t);
   }
 
   private onRestart(): void {
     if (!this.restartArmed) {
       this.restartArmed = true;
-      this.restartButton.setText('Tap again to restart').setBackgroundColor('#a23a2c');
+      this.restartButton
+        .setText(
+          this.phase?.phase === 'deploy'
+            ? 'Tap again: both players redeploy'
+            : 'Tap again to restart',
+        )
+        .setBackgroundColor('#a23a2c');
       this.layout();
       this.time.delayedCall(RESTART_CONFIRM_MS, () => this.disarmRestart());
       return;
@@ -584,4 +580,11 @@ export function describeUnit(unit: Unit, foggy = false): string {
   ];
   if (unit.type === 'archers') parts.push(`Ammo ${unit.ammo}`);
   return parts.join(' · ');
+}
+
+/** What to do next while deploying, shown in the header bar. */
+function deployHint(status: DeployStatus): string {
+  if (status.complete) return 'All placed: adjust or confirm';
+  if (status.selected !== null && !status.selectedPlaced) return 'Tap a lit hex to place';
+  return 'Tap a unit in the list or on the board';
 }
