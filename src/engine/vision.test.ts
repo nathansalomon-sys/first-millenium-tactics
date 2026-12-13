@@ -165,3 +165,42 @@ describe('fog meets rout and pursuit', () => {
     expect(unitById(state, 'A1').position).toEqual(at(2, 1));
   });
 });
+
+describe("a player's view of a seen enemy (issue #12: enemy HP never included)", () => {
+  it('keeps type, size, facing, routing and the endurance band; hides HP, exact endurance and orders', () => {
+    const hurt: Unit = {
+      ...unit('B1', 'archers', 4, 1, WEST),
+      hp: 37.5,
+      endurance: 52,
+      ammo: 3,
+      quietTurns: 1,
+      lastOrder: { kind: 'hold', unitId: 'B1' },
+    };
+    const s = fogged(match(lane(), [unit('A1', 'infantry', 1), hurt]));
+    const seen = unitById(viewFor(s, 'A'), 'B1');
+    expect([seen.type, seen.size, seen.facing, seen.status]).toEqual([
+      hurt.type,
+      hurt.size,
+      hurt.facing,
+      hurt.status,
+    ]);
+    expect(enduranceBand(seen.endurance)).toBe(enduranceBand(hurt.endurance));
+    expect(seen.endurance).not.toBe(52);
+    expect(seen.hp).not.toBe(37.5);
+    expect([seen.ammo, seen.quietTurns, seen.lastOrder]).toEqual([0, 0, null]);
+    // Your own units and the fog-off match are untouched.
+    expect(unitById(viewFor(s, 'B'), 'B1')).toEqual(hurt);
+    expect(unitById(viewFor({ ...s, fog: false }, 'A'), 'B1')).toEqual(hurt);
+  });
+
+  it('every band survives the masking', () => {
+    for (const endurance of [100, 67, 66, 33, 32, 0]) {
+      const s = fogged(
+        match(lane(), [unit('A1', 'infantry', 1), { ...unit('B1', 'infantry', 3), endurance }]),
+      );
+      expect(enduranceBand(unitById(viewFor(s, 'A'), 'B1').endurance)).toBe(
+        enduranceBand(endurance),
+      );
+    }
+  });
+});

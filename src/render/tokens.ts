@@ -5,7 +5,9 @@
 import type Phaser from 'phaser';
 import { sizes } from '../data';
 import type { Arc } from '../data';
+import type { PlayerId } from '../engine/map';
 import type { Unit } from '../engine/unit';
+import { type Sighting, enduranceBand } from '../engine/vision';
 import type { Point } from './layout';
 
 export const OWNER_STYLE = {
@@ -38,6 +40,8 @@ export function drawToken(
   c: Point,
   size: number,
   selected: boolean,
+  /** An enemy seen through fog of war: only its endurance band shows, no HP. */
+  foggy = false,
 ): void {
   const style = OWNER_STYLE[unit.owner];
   const r = size * 0.62;
@@ -94,8 +98,13 @@ export function drawToken(
   const h = r * 0.13;
   const x0 = c.x - w / 2;
   const y0 = c.y + r * 0.38;
-  bar(g, x0, y0, w, h, unit.endurance / 100, 0xf2c14e);
-  bar(g, x0, y0 + h * 1.35, w, h, unit.hp / sizes[unit.size].hp, 0x7bd389);
+  if (foggy) {
+    // Thirds: Fresh, Worn or Shaken (GDD → Fog of war). No HP bar.
+    bar(g, x0, y0, w, h, BAND_FILL[enduranceBand(unit.endurance)], 0xf2c14e);
+  } else {
+    bar(g, x0, y0, w, h, unit.endurance / 100, 0xf2c14e);
+    bar(g, x0, y0 + h * 1.35, w, h, unit.hp / sizes[unit.size].hp, 0x7bd389);
+  }
 
   // Routing: the token is greyed out and ringed in white, so a broken unit
   // reads at a glance (it takes no orders).
@@ -105,6 +114,37 @@ export function drawToken(
     g.lineStyle(size * 0.08, 0xffffff, 0.95);
     g.strokeCircle(c.x, c.y, r * 1.15);
   }
+}
+
+const BAND_FILL = { Fresh: 1, Worn: 2 / 3, Shaken: 1 / 3 } as const;
+
+/**
+ * Where an enemy was last seen: a faint, see-through token with its type symbol,
+ * so the player remembers it without mistaking it for a unit they can see.
+ */
+export function drawGhost(
+  g: Phaser.GameObjects.Graphics,
+  owner: PlayerId,
+  sighting: Sighting,
+  c: Point,
+  size: number,
+): void {
+  const style = OWNER_STYLE[owner];
+  const r = size * 0.62;
+  g.fillStyle(style.fill, 0.22);
+  g.lineStyle(size * 0.05, style.edge, 0.55);
+  if (owner === 'A') {
+    g.fillCircle(c.x, c.y, r);
+    g.strokeCircle(c.x, c.y, r);
+  } else {
+    const s = r * 0.9;
+    g.fillRoundedRect(c.x - s, c.y - s, 2 * s, 2 * s, s * 0.3);
+    g.strokeRoundedRect(c.x - s, c.y - s, 2 * s, 2 * s, s * 0.3);
+  }
+  const a = facingAngle(sighting.facing);
+  g.fillStyle(style.edge, 0.4);
+  g.fillCircle(c.x + Math.cos(a) * size * 0.75, c.y + Math.sin(a) * size * 0.75, size * 0.09);
+  drawTypeSymbol(g, sighting.type, { x: c.x, y: c.y - r * 0.08 }, r * 0.5, 0.45);
 }
 
 function bar(
@@ -128,8 +168,9 @@ function drawTypeSymbol(
   type: Unit['type'],
   c: Point,
   s: number,
+  alpha = 1,
 ): void {
-  g.lineStyle(Math.max(1, s * 0.22), INK, 1);
+  g.lineStyle(Math.max(1, s * 0.22), INK, alpha);
   switch (type) {
     case 'infantry':
       g.lineBetween(c.x - s * 0.7, c.y - s * 0.5, c.x + s * 0.7, c.y + s * 0.5);

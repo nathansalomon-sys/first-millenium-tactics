@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveTurn } from '../engine/resolve';
 import { at, EAST, WEST, lane, match, unitById } from '../engine/testkit';
 import { type Unit, createUnit } from '../engine/unit';
+import { viewFor } from '../engine/vision';
 import {
   availableActions,
   chooseAction,
@@ -50,5 +51,21 @@ describe('Pursue in the order menu (Nathan, 2026-12-11)', () => {
     const path = orderPath(s, { kind: 'pursue', unitId: 'A1', target: 'B1' })!;
     const { state } = resolveTurn(s, [{ kind: 'pursue', unitId: 'A1', target: 'B1' }], []);
     expect(path[path.length - 1]).toEqual(unitById(state, 'A1').position);
+  });
+});
+
+describe('flight arrows under fog of war (designer and QA, PR 42 reviews)', () => {
+  it("are drawn from the planner's view: a router hidden in woods gets no arrow", () => {
+    // B1 routs inside the woods at (6,1); A1 at (3,1) cannot see it. B2 routs in the open.
+    const s = {
+      ...match(lane('......w....'), [
+        inf('A1', 3),
+        routing(inf('B1', 6, 1, WEST)),
+        routing(inf('B2', 4, 0, WEST)),
+      ]),
+      fog: true,
+    };
+    expect([...predictedFlights(s).keys()].sort()).toEqual(['B1', 'B2']);
+    expect([...predictedFlights(viewFor(s, 'A')).keys()]).toEqual(['B2']);
   });
 });

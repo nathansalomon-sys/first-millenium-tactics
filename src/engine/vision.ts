@@ -18,7 +18,7 @@
  * ghost is dropped once its hex is in sight again and the enemy is not there,
  * or once that enemy has been destroyed or has fled.
  */
-import { rules, terrain, units } from '../data';
+import { rules, sizes, terrain, units } from '../data';
 import type { Facing } from './facing';
 import { type Hex, hexDistance, hexKey, hexesInRange } from './hex';
 import { type GameMap, type PlayerId, PLAYERS, allHexes, cellAt, isOnMap } from './map';
@@ -92,15 +92,41 @@ export function isVisibleTo(state: MatchState, player: PlayerId, unit: Unit): bo
 }
 
 /**
- * The match as `player` knows it: enemies they cannot see are left out. Orders
- * are planned and checked against this view, so a hidden enemy never shows
- * through the move range.
+ * The match as `player` knows it: enemies they cannot see are left out, and
+ * the ones they can see carry only what the GDD lets them know (type, size,
+ * facing, routing and an endurance band). Their HP shows as full, their
+ * endurance as a stand-in value inside its band, and their ammo, rally count
+ * and last order are blanked. Orders are planned and checked against this
+ * view, so a hidden enemy never shows through the move range.
  */
 export function viewFor(state: MatchState, player: PlayerId): MatchState {
   if (!fogOn(state)) return state;
   return {
     ...state,
-    units: state.units.filter((u) => !isOnBoard(u) || isVisibleTo(state, player, u)),
+    units: state.units
+      .filter((u) => !isOnBoard(u) || isVisibleTo(state, player, u))
+      .map((u) => (u.owner === player || !isOnBoard(u) ? u : masked(u))),
+  };
+}
+
+/** An enemy as seen through fog of war: only the GDD's visible facts are true. */
+function masked(enemy: Unit): Unit {
+  const { freshAbove, shakenBelow } = rules.visibility.enduranceBands;
+  const band = enduranceBand(enemy.endurance);
+  const endurance =
+    band === 'Fresh'
+      ? units[enemy.type].endurance
+      : band === 'Worn'
+        ? (freshAbove + shakenBelow) / 2
+        : shakenBelow / 2;
+  return {
+    ...enemy,
+    hp: sizes[enemy.size].hp,
+    endurance,
+    ammo: 0,
+    quietTurns: 0,
+    lowHpRoutUsed: false,
+    lastOrder: null,
   };
 }
 
