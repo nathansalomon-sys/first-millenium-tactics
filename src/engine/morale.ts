@@ -8,7 +8,8 @@
  *    first time a unit drops below 20%, and is used up if that happens while
  *    it is already routing (Nathan, 2026-12-11). Any unit at 0 HP is destroyed.
  * 2. Morale events, from the morale events table, all taken off (or added to)
- *    the endurance of steady units. Each enemy unit that hit a unit's flank or rear this turn
+ *    the endurance of steady units, including the disorder of a router running
+ *    through a friend's hex. Each enemy unit that hit a unit's flank or rear this turn
  *    counts on its own, volleys included; one attacker that hits twice (shock,
  *    then melee) counts once, at its worst arc (decided 2026-12-10). A steady
  *    unit that these events bring to 0 endurance routs now, and its rout
@@ -34,7 +35,8 @@ export type MoraleCause =
   | 'attackedInRear'
   | 'friendlyRoutsWithin2'
   | 'friendlyDestroyedWithin3'
-  | 'adjacentEnemyRouts';
+  | 'adjacentEnemyRouts'
+  | 'routerPassesThrough';
 
 export type StatusEvent =
   | {
@@ -149,6 +151,12 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
   for (const id of destroyedNow) {
     for (const friend of nearby(byId.get(id)!, 3, true))
       add(friend, 'friendlyDestroyedWithin3', id);
+  }
+  // A router that ran through a friend's hex disorders it (Nathan, 2026-12-11).
+  // It is not an attack, so it doesn't touch a rally count.
+  for (const e of earlier) {
+    if (e.kind === 'passed-through' && steady(e.friendId))
+      add(e.friendId, 'routerPassesThrough', e.unitId);
   }
 
   // Steady units these events have worn down to 0 endurance rout as well.

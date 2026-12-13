@@ -25,7 +25,7 @@ function turnsToBreak(start: MatchState, id: string): number {
 }
 
 describe('golden scenarios (GDD playtest targets)', () => {
-  it('a frontal Medium infantry clash breaks a side in about 6 to 10 turns', () => {
+  it('a frontal Medium infantry clash breaks a side in about 4 turns (4, at most 5; Nathan 2026-12-11)', () => {
     for (const seed of SEEDS) {
       const s = match(
         lane(),
@@ -36,12 +36,12 @@ describe('golden scenarios (GDD playtest targets)', () => {
         seed,
       );
       const t = Math.min(turnsToBreak(s, 'A1'), turnsToBreak(s, 'B1'));
-      expect(t).toBeGreaterThanOrEqual(6);
-      expect(t).toBeLessThanOrEqual(10);
+      expect(t).toBeGreaterThanOrEqual(4);
+      expect(t).toBeLessThanOrEqual(5);
     }
   });
 
-  it('a Medium infantry flank attack breaks the defender in about 3 turns (3 to 4)', () => {
+  it('a Medium infantry flank attack breaks the defender in about 2 turns (1 to 2)', () => {
     for (const seed of SEEDS) {
       // B1 faces north, so A1 on its east hexside is in its flank.
       const s = match(
@@ -53,25 +53,33 @@ describe('golden scenarios (GDD playtest targets)', () => {
         seed,
       );
       const t = turnsToBreak(s, 'B1');
-      expect(t).toBeGreaterThanOrEqual(3);
-      expect(t).toBeLessThanOrEqual(4);
+      expect(t).toBeGreaterThanOrEqual(1);
+      expect(t).toBeLessThanOrEqual(2);
     }
   });
 
-  it('a fresh Medium cavalry flank charge plus one round of melee leaves infantry Shaken, not broken', () => {
-    const shaken = rules.visibility.enduranceBands.shakenBelow;
+  it('a fresh Medium cavalry flank charge plus one round of melee can break infantry', () => {
     let broken = 0;
     for (const seed of SEEDS) {
       const cav = createUnit('A1', 'A', 'cavalry', 'medium', at(1, 1), EAST);
       const inf = createUnit('B1', 'B', 'infantry', 'medium', at(6, 1), N);
       const { state } = resolveTurn(match(lane(), [cav, inf], seed), [moveAlong(cav, 5)], []);
-      const left = unitById(state, 'B1');
-      expect(left.endurance).toBeLessThan(shaken);
-      if (left.status !== 'steady') broken++;
+      if (unitById(state, 'B1').status !== 'steady') broken++;
     }
-    // Shock 60 + melee about 35 (±15%) = about 95: a top roll can still break it.
-    // A flank hit costs no extra endurance (Nathan, 2026-12-11).
-    expect(broken).toBeLessThanOrEqual(10);
+    // Shock 60 + melee 32 × 2.0 × 1.1 ≈ 70: more than 100 (Nathan: "flank could break").
+    expect(broken).toBeGreaterThanOrEqual(50);
+  });
+
+  it('a cavalry charge into the rear breaks infantry and takes a big chunk of its HP', () => {
+    for (const seed of SEEDS) {
+      const cav = createUnit('A1', 'A', 'cavalry', 'medium', at(1, 1), EAST);
+      const inf = createUnit('B1', 'B', 'infantry', 'medium', at(6, 1), EAST); // back turned
+      const { state } = resolveTurn(match(lane(), [cav, inf], seed), [moveAlong(cav, 5)], []);
+      const left = unitById(state, 'B1');
+      expect(left.status).toBe('routing');
+      // Shock 75 sends 37.5 to HP ("rear shocks spell doom"), plus the melee bleed.
+      expect(100 - left.hp).toBeGreaterThanOrEqual(40);
+    }
   });
 
   it('six volleys at an infantry front: a free shield wall blocks most, an engaged one loses about half its men', () => {
@@ -100,11 +108,11 @@ describe('golden scenarios (GDD playtest targets)', () => {
         expect(100 - left.hp).toBeGreaterThan(100 - left.endurance);
         if (engaged) {
           // It can't watch for arrows: about half its men are lost.
-          expect(left.hp).toBeGreaterThanOrEqual(40);
-          expect(left.hp).toBeLessThanOrEqual(65);
+          expect(left.hp).toBeGreaterThanOrEqual(35);
+          expect(left.hp).toBeLessThanOrEqual(60);
         } else {
           // A shield wall free to watch for arrows blocks most of it (Nathan, 2026-12-11).
-          expect(left.hp).toBeGreaterThan(80);
+          expect(left.hp).toBeGreaterThan(75);
         }
       }
     }

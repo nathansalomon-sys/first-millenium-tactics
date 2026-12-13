@@ -10,7 +10,7 @@ const meleeBy = (events: readonly { kind: string }[], id: string) =>
     { unitId: string; targetId: string; arc: string; amount: number } | undefined;
 
 describe('melee phase (GDD → Resolution phases → 5)', () => {
-  it('two infantry face to face both strike, about 13 each (worked example ±15%)', () => {
+  it('two infantry face to face both strike, about 31 each (worked example ±15%)', () => {
     const a = createUnit('A1', 'A', 'infantry', 'medium', at(4, 1), EAST);
     const b = createUnit('B1', 'B', 'infantry', 'medium', at(5, 1), WEST);
     const { state, events } = resolveTurn(match(lane(), [a, b]), [], []);
@@ -20,8 +20,8 @@ describe('melee phase (GDD → Resolution phases → 5)', () => {
     ] as const) {
       const hit = meleeBy(events, id)!;
       expect(hit).toMatchObject({ targetId: target, arc: 'front' });
-      expect(hit.amount).toBeGreaterThanOrEqual(13.2 * 0.85);
-      expect(hit.amount).toBeLessThan(13.2 * 1.15);
+      expect(hit.amount).toBeGreaterThanOrEqual(30.8 * 0.85);
+      expect(hit.amount).toBeLessThan(30.8 * 1.15);
       expect(unitById(state, target).endurance).toBeCloseTo(100 - hit.amount, 6);
       expect(unitById(state, target).hp).toBeCloseTo(100 - hit.amount * 0.1, 6);
     }
@@ -32,8 +32,8 @@ describe('melee phase (GDD → Resolution phases → 5)', () => {
     const b = createUnit('B1', 'B', 'infantry', 'medium', at(5, 1), WEST);
     const { events } = resolveTurn(match(lane(), [a, b], 3), [], []);
     // Same attacker stats both ways, so the ratio of the two hits is just the ratio of the rolls.
-    const ra = meleeBy(events, 'A1')!.amount / 13.2;
-    const rb = meleeBy(events, 'B1')!.amount / 13.2;
+    const ra = meleeBy(events, 'A1')!.amount / 30.8;
+    const rb = meleeBy(events, 'B1')!.amount / 30.8;
     expect(ra).toBeGreaterThanOrEqual(0.85);
     expect(rb).toBeGreaterThanOrEqual(0.85);
   });
@@ -44,8 +44,8 @@ describe('melee phase (GDD → Resolution phases → 5)', () => {
     const { events } = resolveTurn(match(lane(), [cav, inf]), [moveAlong(cav, 5)], []);
     const hit = meleeBy(events, 'A1')!;
     expect(hit).toMatchObject({ targetId: 'B1', arc: 'rear' });
-    // Melee 16 × cavalry rear 2.5 × morale 1.1, ±15%.
-    expect(hit.amount / (16 * 2.5 * 1.1)).toBeGreaterThanOrEqual(0.85);
+    // Melee 32 × cavalry rear 2.5 × endurance 1.1, ±15%.
+    expect(hit.amount / (32 * 2.5 * 1.1)).toBeGreaterThanOrEqual(0.85);
     expect(meleeBy(events, 'B1')).toBeUndefined();
   });
 

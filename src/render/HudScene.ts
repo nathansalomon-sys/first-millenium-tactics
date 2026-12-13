@@ -10,6 +10,7 @@ import { type TerrainType, rules, sizes, terrain, units } from '../data';
 import type { Cell, PlayerId } from '../engine/map';
 import { type Unit, mpOf } from '../engine/unit';
 import { enduranceBand } from '../engine/vision';
+import { statText } from './format';
 import {
   CLEAR_ORDER,
   CONFIRM_ORDERS,
@@ -34,10 +35,19 @@ const MODE_HINTS: Record<Mode, string> = {
   move: 'Tap a highlighted hex to move there',
   face: 'Tap any hex to face toward it',
   attack: 'Tap a ringed enemy to fight it',
+  pursue: 'Tap a routing enemy to chase it after it flees',
   shoot: 'Tap a red hex to shoot at it',
   disengage: `Tap a ringed hex to back away (${rules.endurance.events.disengaging} endurance)`,
 };
-const MENU_ORDER: readonly Action[] = ['move', 'face', 'attack', 'shoot', 'disengage', 'hold'];
+const MENU_ORDER: readonly Action[] = [
+  'move',
+  'face',
+  'attack',
+  'pursue',
+  'shoot',
+  'disengage',
+  'hold',
+];
 
 /** Text colours for each side, matching the token fills but readable on the dark bar. */
 const PLAYER_TEXT: Record<PlayerId, string> = { A: '#8fb8f0', B: '#f08f80' };
@@ -459,8 +469,8 @@ export function describeUnit(unit: Unit, foggy = false): string {
   const parts = [
     unit.status === 'routing' ? `${owner} (routing)` : owner,
     `${sizes[unit.size].name} ${units[unit.type].name}`,
-    `HP ${unit.hp}`,
-    `End ${unit.endurance}`,
+    `HP ${statText(unit.hp)}`,
+    `End ${statText(unit.endurance)}`,
     `${mpOf(unit)} MP`,
     `Facing ${FACING_NAMES[unit.facing]}`,
   ];

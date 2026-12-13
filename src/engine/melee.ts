@@ -3,9 +3,11 @@
  *
  * Every steady unit next to an enemy attacks one enemy:
  * 1. the one it charged this turn, if that enemy is still next to it;
- * 2. otherwise the target picked in its Hold order, if that enemy is next to
+ * 2. otherwise the routing enemy it pursued, if it caught it, in any arc
+ *    (Pursue order, Nathan 2026-12-11);
+ * 3. otherwise the target picked in its Hold order, if that enemy is next to
  *    it and in its front arc (decided 2026-12-10);
- * 3. otherwise the enemy in its front arc with the lowest endurance, a seeded
+ * 4. otherwise the enemy in its front arc with the lowest endurance, a seeded
  *    roll breaking ties.
  * A unit with no enemy in its front arc (and no charge) strikes no one, so a
  * unit hit from several sides strikes back at only one, and one attacked
@@ -49,8 +51,11 @@ export function meleePhase(
   const charged = new Map<string, string>();
   for (const e of earlier) if (e.kind === 'shock') charged.set(e.unitId, e.targetId);
   const picked = new Map<string, string>();
-  for (const o of orders)
+  const pursued = new Map<string, string>();
+  for (const o of orders) {
     if (o.kind === 'hold' && o.target !== undefined) picked.set(o.unitId, o.target);
+    if (o.kind === 'pursue') pursued.set(o.unitId, o.target);
+  }
 
   const cornered = new Set<string>();
   for (const e of earlier) if (e.kind === 'cornered') cornered.add(e.unitId);
@@ -67,6 +72,7 @@ export function meleePhase(
       : enemies.filter((e) => arcOf(unit.position, unit.facing, e.position) === 'front');
     let target: Unit | null =
       enemies.find((e) => e.id === charged.get(unit.id)) ??
+      enemies.find((e) => e.id === pursued.get(unit.id)) ??
       inFront.find((e) => e.id === picked.get(unit.id)) ??
       null;
     if (target === null) {

@@ -77,7 +77,7 @@ describe('morale events hit endurance (GDD → Morale events; Nathan 2026-12-11)
       .filter((e) => e.kind === 'morale' && e.unitId === id)
       .reduce((sum, e) => sum + (e.kind === 'morale' ? e.change : 0), 0);
 
-  it('a rout costs friends within 2 hexes 10 endurance and gives adjacent enemies 10', () => {
+  it('a rout costs friends within 2 hexes 20 endurance and gives adjacent enemies 10', () => {
     const r = moraleOf([
       { ...inf('A1', 4), endurance: 0 },
       { ...inf('A2', 6, 1), endurance: 50 }, // 2 hexes away
@@ -85,12 +85,12 @@ describe('morale events hit endurance (GDD → Morale events; Nathan 2026-12-11)
       { ...inf('B1', 5, 0, WEST), endurance: 50 }, // adjacent enemy
       inf('B2', 1, 1, EAST), // enemy 3 hexes away
     ]);
-    expect(hit(r, 'A2')).toBe(-10);
+    expect(hit(r, 'A2')).toBe(-20);
     expect(hit(r, 'A3')).toBe(0);
     expect(hit(r, 'B1')).toBe(10);
     expect(hit(r, 'B2')).toBe(0);
-    // A2 is not engaged, so it also rests: 50 − 10 + 5.
-    expect(r.get('A2').endurance).toBe(45);
+    // A2 is not engaged, so it also rests: 50 − 20 + 5.
+    expect(r.get('A2').endurance).toBe(35);
   });
 
   it('a loss costs friends within 3 hexes 10 endurance', () => {

@@ -82,7 +82,6 @@ interface Unit {
   facing: Direction; // 0–5
   hp: number;
   endurance: number; // 0–100
-  morale: number; // 0–100
   ammo: number; // archers only
   status: 'steady' | 'routing' | 'destroyed' | 'fled';
   lastOrder: Order | null; // repeated when the turn timer runs out
@@ -108,13 +107,13 @@ interface MatchState {
 
 Every balance number in the GDD lives in `src/data`:
 
-| File            | Contents                                                                                                    |
-| --------------- | ----------------------------------------------------------------------------------------------------------- |
-| `units.json`    | Per unit type: cost, endurance, morale, MP, melee, shock, volley, vision, damage modifiers                  |
-| `sizes.json`    | Per size: HP, cost multiplier, MP modifier, turning cost, shock multiplier                                  |
-| `terrain.json`  | Per terrain: passability, move cost, line of sight, combat modifiers                                        |
-| `generals.json` | The three starter generals and their passive buffs                                                          |
-| `rules.json`    | Everything else: arc multipliers, morale events, rout and rally values, volley falloff, timers, army budget |
+| File            | Contents                                                                                                                           |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `units.json`    | Per unit type: cost, endurance, MP, melee, shock, volley, vision, damage modifiers                                                 |
+| `sizes.json`    | Per size: HP, cost multiplier, MP modifier, turning cost, shock multiplier                                                         |
+| `terrain.json`  | Per terrain: passability, move cost, line of sight, combat modifiers                                                               |
+| `generals.json` | The three starter generals and their passive buffs                                                                                 |
+| `rules.json`    | Everything else: arc multipliers, morale events (applied to endurance), rout and rally values, volley falloff, timers, army budget |
 
 `src/data/index.ts` exports them with types, plus small helpers such as `unitCost`. `src/data/data.test.ts` pins the values the GDD states outright (the cost table, the 960-point default army, the worked combat examples). If a playtest changes a number, change the JSON, the GDD and that test in one pull request.
 

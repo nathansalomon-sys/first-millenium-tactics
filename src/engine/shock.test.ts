@@ -13,11 +13,12 @@ describe('shock phase (GDD → Combat model → Shock)', () => {
     // Shock 30 × Medium 1.0 × cavalry rear 2.5 = 75.
     expect(shock).toMatchObject({ unitId: 'A1', targetId: 'B1', arc: 'rear' });
     expect(shock?.kind === 'shock' && shock.amount).toBeCloseTo(75, 6);
-    // Shock lands before melee: endurance 100 − 75, HP 100 − 20% of 75, then the melee hit.
+    // Shock lands before melee: endurance 100 − 75, and a rear charge sends half to HP
+    // (100 − 37.5), then the melee hit.
     const melee = events.find((e) => e.kind === 'melee' && e.unitId === 'A1');
     const hit = melee?.kind === 'melee' ? melee.amount : 0;
     expect(unitById(state, 'B1').endurance).toBeCloseTo(Math.max(0, 25 - hit), 6);
-    expect(unitById(state, 'B1').hp).toBeCloseTo(100 - 75 * 0.2 - hit * 0.1, 6);
+    expect(unitById(state, 'B1').hp).toBeCloseTo(100 - 75 * 0.5 - hit * 0.1, 6);
   });
 
   it('cavalry that moved only 1 hex before contact does not charge', () => {
@@ -37,17 +38,17 @@ describe('shock phase (GDD → Combat model → Shock)', () => {
     );
     const shocks = events.filter((e) => e.kind === 'shock');
     expect(shocks.map((e) => e.kind === 'shock' && e.unitId)).toEqual(['A1', 'B1']);
-    // Shock 12 × front 1.0 × (1 − 0.40) = 7.2 each way, then each side's melee hit.
+    // Shock 12 × front 1.0 × (1 − 0.30) = 8.4 each way, then each side's melee hit.
     for (const [id, by] of [
       ['A1', 'B1'],
       ['B1', 'A1'],
     ] as const) {
       expect(shocks.find((e) => e.kind === 'shock' && e.unitId === by)).toMatchObject({
-        amount: expect.closeTo(7.2, 6),
+        amount: expect.closeTo(8.4, 6),
       });
       const melee = events.find((e) => e.kind === 'melee' && e.unitId === by);
       const hit = melee?.kind === 'melee' ? melee.amount : 0;
-      expect(unitById(state, id).endurance).toBeCloseTo(92.8 - hit, 6);
+      expect(unitById(state, id).endurance).toBeCloseTo(91.6 - hit, 6);
     }
   });
 

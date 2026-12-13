@@ -10,6 +10,7 @@
  * - Move: tap a reachable hex; the unit moves there along the engine's path;
  * - Face: tap any hex; the unit will end the turn facing toward it;
  * - Attack: tap an adjacent enemy in the unit's front arc to fight it;
+ * - Pursue: tap a routing enemy to chase it after it flees (Nathan, 2026-12-11);
  * - Shoot (archers): tap a hex they can shoot, from where a 1-hex move ends;
  * - Disengage (engaged units): tap a hex to back away into;
  * - Hold: stay put this turn (no menu mode; it applies at once).
@@ -21,23 +22,27 @@ import { type Facing, arcOf, turnSteps } from '../engine/facing';
 import { type Hex, hexDistance, hexEquals, hexKey, hexesInRange } from '../engine/hex';
 import { isOnMap } from '../engine/map';
 import type { PlayerId } from '../engine/map';
-import { type Order, orderProblem } from '../engine/orders';
+import { type Order, type PursueOrder, orderProblem } from '../engine/orders';
+import { routPhase } from '../engine/rout';
 import {
   type Reach,
   checkMove,
   enemiesAround,
   disengageHexes,
+  isEngaged,
   movementRange,
+  pursuitPath,
 } from '../engine/range';
 import { volleyProblem, volleyRange } from '../engine/sight';
 import { type MatchState, type Unit, unitAt } from '../engine/unit';
 
-export type Action = 'move' | 'face' | 'attack' | 'shoot' | 'disengage' | 'hold';
+export type Action = 'move' | 'face' | 'attack' | 'pursue' | 'shoot' | 'disengage' | 'hold';
 
 export const ACTION_LABELS: Record<Action, string> = {
   move: 'Move',
   face: 'Face',
   attack: 'Attack',
+  pursue: 'Pursue',
   shoot: 'Shoot',
   disengage: 'Disengage',
   hold: 'Hold',
@@ -79,6 +84,7 @@ export function availableActions(state: MatchState, plan: Plan): Action[] {
   if (movementRange(state, unit).size > 0) actions.push('move');
   if (faceableFrom(plan, unit) !== null) actions.push('face');
   if (attackTargets(state, unit).length > 0) actions.push('attack');
+  if (pursueTargets(state, unit).length > 0) actions.push('pursue');
   if (canShoot(state, plan, unit)) actions.push('shoot');
   if (disengageHexes(state, unit).length > 0) actions.push('disengage');
   actions.push('hold');
@@ -129,6 +135,12 @@ function applyMode(state: MatchState, plan: Plan, unit: Unit, mode: Mode, h: Hex
     case 'shoot': {
       const volley = volleyAt(state, plan, unit, h);
       return volley === null ? null : setOrder(plan, volley);
+    }
+    case 'pursue': {
+      const enemy = pursueTargets(state, unit).find((e) => hexEquals(e.position, h));
+      return enemy === undefined
+        ? null
+        : setOrder(plan, { kind: 'pursue', unitId: unit.id, target: enemy.id });
     }
     case 'disengage':
       return disengageHexes(state, unit).some((d) => hexEquals(d, h))
@@ -192,6 +204,8 @@ export function orderPath(state: MatchState, order: Order): readonly Hex[] | und
       const unit = state.units.find((u) => u.id === order.unitId);
       return unit === undefined ? undefined : [unit.position, order.to];
     }
+    case 'pursue':
+      return predictedPursuit(state, order) ?? undefined;
     default:
       return order.path;
   }
@@ -233,6 +247,12 @@ export function plannedFacing(state: MatchState, plan: Plan, unit: Unit): Facing
   if (order === undefined) return unit.facing;
   if (order.kind === 'hold') return order.facing ?? unit.facing;
   if (order.kind === 'disengage') return unit.facing; // It backs away, keeping its facing.
+  if (order.kind === 'pursue') {
+    const path = predictedPursuit(state, order);
+    if (path === null) return unit.facing;
+    const check = checkMove(state, unit, path);
+    return check.ok ? check.facing : unit.facing;
+  }
   if (order.kind === 'volley' && (order.path === undefined || order.path.length < 2))
     return unit.facing;
   const check = checkMove(
@@ -364,4 +384,46 @@ function volleyAt(state: MatchState, plan: Plan, unit: Unit, h: Hex): Order | nu
     target: h,
     ...(path.length > 1 ? { path } : {}),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Pursuit (Nathan, 2026-12-11)
+// ---------------------------------------------------------------------------
+
+/**
+ * Where each routing unit the player can see is predicted to run this turn,
+ * from the same rout rules, against where everyone stands now. Other units'
+ * moves can still change it.
+ */
+export function predictedFlights(state: MatchState): Map<string, Hex[]> {
+  const result = new Map<string, Hex[]>();
+  for (const e of routPhase(state).events) {
+    if (e.kind !== 'fled') continue;
+    const path = result.get(e.unitId) ?? [e.from];
+    path.push(e.to);
+    result.set(e.unitId, path);
+  }
+  return result;
+}
+
+/** The path a Pursue order is predicted to take, after the target's predicted flight. */
+export function predictedPursuit(state: MatchState, order: PursueOrder): Hex[] | null {
+  const after = routPhase(state).state;
+  const unit = after.units.find((u) => u.id === order.unitId);
+  const target = after.units.find((u) => u.id === order.target);
+  if (unit === undefined || target === undefined || target.status !== 'routing') return null;
+  return pursuitPath(after, unit, target);
+}
+
+/** Routing enemies the selected unit could chase. */
+function pursueTargets(state: MatchState, unit: Unit): Unit[] {
+  if (isEngaged(state, unit)) return [];
+  return state.units.filter((u) => u.owner !== unit.owner && u.status === 'routing');
+}
+
+/** Routing enemies the selected unit could pick, in Pursue mode. */
+export function selectedPursueTargets(state: MatchState, plan: Plan): Unit[] {
+  const unit = ownSelected(state, plan);
+  if (unit === null || plan.mode !== 'pursue') return [];
+  return pursueTargets(state, unit);
 }
