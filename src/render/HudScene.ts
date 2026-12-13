@@ -24,6 +24,10 @@ import {
   RESTART,
   ACTION_CHOSEN,
   BACK_TO_MENU,
+  DEPLOY_ACTION,
+  DEPLOY_CHANGED,
+  type DeployAction,
+  type DeployStatus,
 } from './BoardScene';
 import { ACTION_LABELS, type Action, type Mode } from './planning';
 import { px } from './screen';
@@ -88,6 +92,9 @@ export class HudScene extends Phaser.Scene {
   private handoverButton!: Phaser.GameObjects.Text;
   private rotateCover!: Phaser.GameObjects.Rectangle;
   private rotateText!: Phaser.GameObjects.Text;
+  /** The deployment roster and buttons (issue #8), rebuilt on each change. */
+  private deployPanel!: Phaser.GameObjects.Container;
+  private deployStatus: DeployStatus | null = null;
 
   constructor() {
     super('hud');
@@ -207,6 +214,8 @@ export class HudScene extends Phaser.Scene {
       .setVisible(false);
     for (const b of [this.dialogSubmit, this.dialogBack]) b.disableInteractive();
 
+    this.deployPanel = this.add.container(0, 0);
+
     // The rotate cover stays on top of everything.
     this.children.bringToTop(this.rotateCover);
     this.children.bringToTop(this.rotateText);
@@ -216,7 +225,9 @@ export class HudScene extends Phaser.Scene {
     this.game.events.on(HEX_SELECTED, this.show, this);
     this.game.events.on(PLAN_CHANGED, this.onPlan, this);
     this.game.events.on(PHASE_CHANGED, this.onPhase, this);
+    this.game.events.on(DEPLOY_CHANGED, this.onDeploy, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(DEPLOY_CHANGED, this.onDeploy, this);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(HEX_SELECTED, this.show, this);
       this.game.events.off(PLAN_CHANGED, this.onPlan, this);
@@ -244,6 +255,7 @@ export class HudScene extends Phaser.Scene {
     );
     this.warning.setPosition(width - gap, height - gap - this.confirmButton.height - gap);
     this.layoutMenu();
+    this.drawDeployPanel();
 
     this.dialogCover.setSize(width, height).setPosition(0, 0);
     this.dialogCover.input?.hitArea.setSize(width, height);
@@ -285,7 +297,9 @@ export class HudScene extends Phaser.Scene {
     this.phase = phase;
     const name = phase.player === null ? '' : OWNER_STYLE[phase.player].label;
     const turn = `Turn ${phase.turn}`;
-    if (phase.phase === 'planning') {
+    if (phase.phase === 'deploy') {
+      this.turnText.setText(`${name} deploys`).setColor(PLAYER_TEXT[phase.player!]);
+    } else if (phase.phase === 'planning') {
       this.turnText.setText(`${turn} · ${name} plans`).setColor(PLAYER_TEXT[phase.player!]);
     } else if (phase.phase === 'handover') {
       this.turnText.setText(`${turn} · pass to ${name}`).setColor(PLAYER_TEXT[phase.player!]);
@@ -305,6 +319,100 @@ export class HudScene extends Phaser.Scene {
     if (!covered) this.handoverButton.disableInteractive();
     this.refreshOrderButtons();
     this.layout();
+  }
+
+  private onDeploy(status: DeployStatus): void {
+    this.deployStatus = status;
+    this.layout();
+  }
+
+  /**
+   * While a player deploys: their unplaced units down the left side (tap one,
+   * then a hex in the lit zone), and the deployment buttons at the bottom right.
+   */
+  private drawDeployPanel(): void {
+    this.deployPanel.removeAll(true);
+    const status = this.deployStatus;
+    if (this.phase?.phase !== 'deploy' || status === null) return;
+    const { width, height } = this.scale;
+    const gap = px(10);
+    const emit = (action: DeployAction) => () => this.game.events.emit(DEPLOY_ACTION, action);
+    const make = (label: string, onTap: () => void, on = false, enabled = true) => {
+      const b = this.add.text(0, 0, label, {
+        fontFamily: UI.fontFamily,
+        fontSize: `${px(13)}px`,
+        fontStyle: on ? 'bold' : 'normal',
+        color: !enabled ? '#6b7065' : on ? '#1b1b1b' : UI.text,
+        backgroundColor: !enabled ? '#2a2f29' : on ? '#ffd54a' : RESTART_BACKGROUND,
+        padding: { x: px(10), y: px(5) },
+      });
+      if (enabled)
+        b.setInteractive({ useHandCursor: true }).on(Phaser.Input.Events.POINTER_UP, onTap);
+      this.deployPanel.add(b);
+      return b;
+    };
+
+    // Roster, top left.
+    let y = HEADER_HEIGHT + gap;
+    if (status.roster.length > 0) {
+      const title = this.add.text(gap, y, 'To place', {
+        fontFamily: UI.fontFamily,
+        fontSize: `${px(12)}px`,
+        color: UI.mutedText,
+      });
+      this.deployPanel.add(title);
+      y += title.height + px(4);
+    }
+    // A second column when the list would run into the Restart button.
+    const top = y;
+    const bottom = height - gap - this.restartButton.height - gap;
+    let x0 = gap;
+    let colWidth = 0;
+    for (const entry of status.roster) {
+      const b = make(
+        entry.label,
+        emit({ kind: 'pick', index: entry.index }),
+        entry.index === status.selected,
+      );
+      if (y + b.height > bottom) {
+        x0 += colWidth + px(6);
+        y = top;
+        colWidth = 0;
+      }
+      b.setPosition(x0, y);
+      colWidth = Math.max(colWidth, b.width);
+      y += b.height + px(4);
+    }
+
+    // Buttons, bottom right, right to left.
+    let x = width - gap;
+    const row = (b: Phaser.GameObjects.Text) => {
+      b.setOrigin(1, 1).setPosition(x, height - gap);
+      x -= b.width + px(6);
+    };
+    row(make('Confirm deployment', emit({ kind: 'confirm' }), status.complete, status.complete));
+    row(make('Undo', emit({ kind: 'undo' }), false, status.canUndo));
+    row(make('Auto-deploy', emit({ kind: 'auto' })));
+    if (status.selectedPlaced) {
+      row(make('To roster', emit({ kind: 'roster' })));
+      row(make('⟳', emit({ kind: 'rotate', by: 1 })));
+      row(make('⟲', emit({ kind: 'rotate', by: -1 })));
+    }
+    const hint = status.complete
+      ? 'All placed. Tap a unit to adjust it, or confirm'
+      : status.selected !== null && !status.selectedPlaced
+        ? 'Tap a lit hex to place the selected unit'
+        : 'Tap a unit in the list, or one on the board';
+    const t = this.add
+      .text(width - gap, height - gap - px(40), hint, {
+        fontFamily: UI.fontFamily,
+        fontSize: `${px(13)}px`,
+        color: UI.text,
+        backgroundColor: '#151916',
+        padding: { x: px(8), y: px(4) },
+      })
+      .setOrigin(1, 1);
+    this.deployPanel.add(t);
   }
 
   private onRestart(): void {

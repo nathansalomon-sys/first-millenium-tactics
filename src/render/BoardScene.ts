@@ -26,7 +26,28 @@ import type { Order } from '../engine/orders';
 import type { TurnEvent } from '../engine/resolve';
 import { type MatchState, type Unit, isOnBoard, unitAt } from '../engine/unit';
 import { fogOn, ghosts, viewFor, visibleHexes } from '../engine/vision';
-import { type Loop, type Phase, confirmOrders, handOverDone, playbackDone } from './hotseat';
+import {
+  type Loop,
+  type Phase,
+  confirmDeployment,
+  confirmOrders,
+  handOverDone,
+  playbackDone,
+} from './hotseat';
+import { sizes, units } from '../data';
+import { allPlaced } from '../engine/deploy';
+import {
+  type Deploy,
+  armyOf,
+  autoDeployAll,
+  deployView,
+  newDeploy,
+  pickFromRoster,
+  rotateSelected,
+  sendToRoster,
+  tapHex,
+  undo,
+} from './deployment';
 import { freshMatch } from './home';
 import {
   type Plan,
@@ -102,6 +123,26 @@ const COMBAT_PHASE_MS = 900;
 export const ACTION_CHOSEN = 'action-chosen';
 /** HUD → board: leave the current action and show the menu again. */
 export const BACK_TO_MENU = 'back-to-menu';
+
+/** Board → HUD: the deployment changed. Payload: DeployStatus. */
+export const DEPLOY_CHANGED = 'deploy-changed';
+/** HUD → board: a deployment button was tapped. Payload: DeployAction. */
+export const DEPLOY_ACTION = 'deploy-action';
+
+export interface DeployStatus {
+  /** Units still to place, by army index. */
+  readonly roster: readonly { readonly index: number; readonly label: string }[];
+  readonly selected: number | null;
+  /** The selected unit is on the board (so it can be rotated or sent back). */
+  readonly selectedPlaced: boolean;
+  readonly canUndo: boolean;
+  readonly complete: boolean;
+}
+
+export type DeployAction =
+  | { readonly kind: 'pick'; readonly index: number }
+  | { readonly kind: 'rotate'; readonly by: 1 | -1 }
+  | { readonly kind: 'roster' | 'auto' | 'undo' | 'confirm' };
 
 export interface PhaseStatus {
   readonly phase: Phase['kind'];
@@ -201,6 +242,7 @@ export class BoardScene extends Phaser.Scene {
     this.game.events.on(ACTION_CHOSEN, this.onAction, this);
     this.game.events.on(BACK_TO_MENU, this.onBack, this);
     this.game.events.on(RESTART, this.startMatch, this);
+    this.game.events.on(DEPLOY_ACTION, this.onDeployAction, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(CLEAR_ORDER, this.onClearOrder, this);
@@ -209,6 +251,7 @@ export class BoardScene extends Phaser.Scene {
       this.game.events.off(ACTION_CHOSEN, this.onAction, this);
       this.game.events.off(BACK_TO_MENU, this.onBack, this);
       this.game.events.off(RESTART, this.startMatch, this);
+      this.game.events.off(DEPLOY_ACTION, this.onDeployAction, this);
     });
 
     this.scene.launch('hud', { mapName: this.map.name });
@@ -241,7 +284,8 @@ export class BoardScene extends Phaser.Scene {
     const seed = Math.floor(Math.random() * 0x7fffffff);
     // Fog of war is on unless the page address says ?fog=off (for testing, Nathan 2026-12-10).
     const fog = new URLSearchParams(window.location.search).get('fog') !== 'off';
-    this.loop = freshMatch(this.map, seed, fog, this.setup?.armies);
+    // From the prep screen, each player places their units by hand first (issue #8).
+    this.loop = freshMatch(this.map, seed, fog, this.setup?.armies, this.setup !== null);
     this.enterPhase();
   }
 
@@ -251,7 +295,14 @@ export class BoardScene extends Phaser.Scene {
 
   private enterPhase(): void {
     const phase = this.loop.phase;
-    this.shown = phase.kind === 'playback' ? phase.from : this.match;
+    this.deploy =
+      phase.kind === 'deploy' ? newDeploy(phase.player, armyOf(this.match, phase.player)) : null;
+    this.shown =
+      phase.kind === 'playback'
+        ? phase.from
+        : this.deploy !== null
+          ? deployView(this.match, this.deploy)
+          : this.match;
     this.playbackAt = null;
     this.override.clear();
     this.contactLayer.clear();
@@ -270,15 +321,96 @@ export class BoardScene extends Phaser.Scene {
     const status: PhaseStatus = {
       phase: phase.kind,
       player:
-        phase.kind === 'planning' ? phase.player : phase.kind === 'handover' ? phase.to : null,
+        phase.kind === 'planning' || phase.kind === 'deploy'
+          ? phase.player
+          : phase.kind === 'handover'
+            ? phase.to
+            : null,
       turn: phase.kind === 'playback' ? phase.from.turn : this.match.turn,
     };
     // Deferred so the HUD scene has finished creating on the first call.
     this.time.delayedCall(0, () => {
       this.game.events.emit(PHASE_CHANGED, status);
       this.emitPlan();
+      if (this.deploy !== null) this.emitDeploy();
     });
     if (phase.kind === 'playback') this.playBack(phase.events);
+  }
+
+  // -------------------------------------------------------------------------
+  // Deployment (issue #8)
+
+  /** The deploying player's placements, during the deploy phase. */
+  private deploy: Deploy | null = null;
+
+  private onDeployAction(action: DeployAction): void {
+    const d = this.deploy;
+    if (d === null) return;
+    if (action.kind === 'confirm') {
+      if (!allPlaced(d.slots)) return;
+      this.loop = confirmDeployment(this.loop, d.slots);
+      this.enterPhase();
+      return;
+    }
+    this.setDeploy(
+      action.kind === 'pick'
+        ? pickFromRoster(d, action.index)
+        : action.kind === 'rotate'
+          ? rotateSelected(d, action.by)
+          : action.kind === 'roster'
+            ? sendToRoster(d)
+            : action.kind === 'auto'
+              ? autoDeployAll(this.map, d)
+              : undo(d),
+    );
+  }
+
+  private setDeploy(d: Deploy): void {
+    this.deploy = d;
+    this.shown = deployView(this.match, d);
+    this.drawDeployZone();
+    this.drawUnits();
+    this.emitDeploy();
+  }
+
+  /** Dims every hex outside the zone and marks the selected unit's hex. */
+  private drawDeployZone(): void {
+    const d = this.deploy;
+    const g = this.highlight;
+    g.clear();
+    this.fogLayer.clear();
+    if (d === null) return;
+    this.fogLayer.fillStyle(0x0b0f0a, 0.5);
+    for (let row = 0; row < this.map.height; row++) {
+      for (let col = 0; col < this.map.width; col++) {
+        if (cellAt(this.map, offsetToAxial({ col, row }))?.zone === d.player) continue;
+        tracePolygon(this.fogLayer, hexCorners(cellCenter(col, row, HEX_SIZE), HEX_SIZE));
+        this.fogLayer.fillPath();
+      }
+    }
+    const p = d.selected === null ? null : d.slots[d.selected];
+    if (p !== null && p !== undefined) {
+      g.lineStyle(HEX_SIZE * 0.12, BOARD.highlight, 1);
+      tracePolygon(g, hexCorners(this.hexPoint(p.position), HEX_SIZE * 0.94));
+      g.strokePath();
+    }
+  }
+
+  private emitDeploy(): void {
+    const d = this.deploy;
+    if (d === null) return;
+    const status: DeployStatus = {
+      roster: d.army.units.flatMap((u, index) =>
+        d.slots[index] === null
+          ? [{ index, label: `${sizes[u.size].name} ${units[u.type].name}` }]
+          : [],
+      ),
+      selected: d.selected,
+      selectedPlaced: d.selected !== null && d.slots[d.selected] !== null,
+      canUndo: d.history.length > 0,
+      complete: allPlaced(d.slots),
+    };
+    this.game.events.emit(DEPLOY_CHANGED, status);
   }
 
   private get planning(): boolean {
@@ -827,6 +959,10 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private onTap(hex: Hex | null): void {
+    if (this.deploy !== null) {
+      if (hex !== null) this.setDeploy(tapHex(this.map, this.deploy, hex));
+      return;
+    }
     if (!this.planning) return;
     this.plan = tap(this.known, this.plan, hex);
     this.redraw(hex);
@@ -848,7 +984,8 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private redraw(tappedHex: Hex | null = null): void {
-    this.drawSelection(tappedHex);
+    if (this.deploy !== null) this.drawDeployZone();
+    else this.drawSelection(tappedHex);
     this.drawOrders();
     this.drawUnits();
     this.emitPlan();

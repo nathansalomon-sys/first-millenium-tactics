@@ -16,12 +16,14 @@ export const VERSION = `v${version}`;
 /**
  * A brand-new hot-seat match on `map`: fresh units, turn 1, Blue plans first.
  * Each player brings the army from the prep screen, or the map's default army.
+ * With `deploy`, each player first places their units by hand.
  */
 export function freshMatch(
   map: GameMap,
   seed: number,
   fog: boolean,
   armies: Partial<Record<PlayerId, Army>> = {},
+  deploy = false,
 ): Loop {
-  return newLoop(createMatch(map, seed, { fog, armies }));
+  return newLoop(createMatch(map, seed, { fog, armies }), deploy);
 }

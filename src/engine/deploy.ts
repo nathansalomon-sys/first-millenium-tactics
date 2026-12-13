@@ -9,9 +9,18 @@
  * army faces, which points at the enemy's edge.
  */
 import type { Army } from './army';
-import { arcOf } from './facing';
-import { type Hex, axialToOffset, hexDistance } from './hex';
-import { type GameMap, type PlayerId, type StartingUnit, deploymentZone, isPassable } from './map';
+import { type MatchState, checkUnits } from './unit';
+import { updateMemory } from './vision';
+import { type Facing, arcOf } from './facing';
+import { type Hex, axialToOffset, hexDistance, hexKey } from './hex';
+import {
+  type GameMap,
+  type PlayerId,
+  type StartingUnit,
+  cellAt,
+  deploymentZone,
+  isPassable,
+} from './map';
 
 /** Where each unit of `army` starts, in the army's order. Throws if the zone is too small. */
 export function autoDeploy(map: GameMap, player: PlayerId, army: Army): StartingUnit[] {
@@ -31,7 +40,7 @@ export function autoDeploy(map: GameMap, player: PlayerId, army: Army): Starting
       fromCentre(a) - fromCentre(b) ||
       axialToOffset(a).col - axialToOffset(b).col,
   );
-  const facing = preset[0]?.facing ?? facingToward(zone, enemy);
+  const facing = defaultFacing(map, player);
 
   const placed: (StartingUnit | null)[] = army.units.map(() => null);
   const free = [...slots];
@@ -58,10 +67,106 @@ function sameUnits(army: Army, preset: readonly StartingUnit[]): boolean {
 }
 
 /** For a map with no default army: the facing whose front arc covers the enemy zone's middle. */
-function facingToward(zone: readonly Hex[], enemy: readonly Hex[]): StartingUnit['facing'] {
+function facingToward(zone: readonly Hex[], enemy: readonly Hex[]): Facing {
   const mid = (hexes: readonly Hex[]) => hexes[Math.floor(hexes.length / 2)]!;
   for (const f of [0, 1, 2, 3, 4, 5] as const) {
     if (arcOf(mid(zone), f, mid(enemy)) === 'front') return f;
   }
   return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Placing units by hand (issue #8)
+// ---------------------------------------------------------------------------
+
+/** Where one unit stands and which way it faces. */
+export interface Placement {
+  readonly position: Hex;
+  readonly facing: Facing;
+}
+
+/** One entry per unit of the player's army, in army order; null while still in the roster. */
+export type Slots = readonly (Placement | null)[];
+
+/** Why the unit in slot `index` can't be placed on `hex`, or null if it can. */
+export function placeProblem(
+  map: GameMap,
+  player: PlayerId,
+  slots: Slots,
+  index: number,
+  hex: Hex,
+): string | null {
+  if (index < 0 || index >= slots.length) return 'No such unit';
+  const cell = cellAt(map, hex);
+  if (cell === undefined || cell === null) return 'Off the map';
+  if (cell.zone !== player) return 'Outside your deployment zone';
+  if (!isPassable(map, hex)) return 'Impassable ground';
+  const taken = slots.some(
+    (p, i) => i !== index && p !== null && hexKey(p.position) === hexKey(hex),
+  );
+  if (taken) return 'Another unit is already there';
+  return null;
+}
+
+/** Places (or moves) slot `index` on `hex`; unchanged if that is not allowed. */
+export function place(
+  map: GameMap,
+  player: PlayerId,
+  slots: Slots,
+  index: number,
+  hex: Hex,
+  facing: Facing,
+): Slots {
+  if (placeProblem(map, player, slots, index, hex) !== null) return slots;
+  return slots.map((p, i) => (i === index ? { position: hex, facing: p?.facing ?? facing } : p));
+}
+
+/** Turns a placed unit one hex corner clockwise (+1) or anticlockwise (−1). */
+export function rotate(slots: Slots, index: number, by: 1 | -1): Slots {
+  return slots.map((p, i) =>
+    i === index && p !== null ? { ...p, facing: ((((p.facing + by) % 6) + 6) % 6) as Facing } : p,
+  );
+}
+
+/** Sends a placed unit back to the roster. */
+export function unplace(slots: Slots, index: number): Slots {
+  return slots.map((p, i) => (i === index ? null : p));
+}
+
+/** Every unit placed by auto-deploy. */
+export function autoSlots(map: GameMap, player: PlayerId, army: Army): Slots {
+  return autoDeploy(map, player, army).map((u) => ({ position: u.position, facing: u.facing }));
+}
+
+/** True once every unit is on the board. */
+export function allPlaced(slots: Slots): boolean {
+  return slots.every((p) => p !== null);
+}
+
+/** The facing a newly placed unit starts with: toward the enemy's edge. */
+export function defaultFacing(map: GameMap, player: PlayerId): Facing {
+  const preset = map.defaultArmy[player][0]?.facing;
+  if (preset !== undefined) return preset;
+  const zone = deploymentZone(map, player);
+  return facingToward(zone, deploymentZone(map, player === 'A' ? 'B' : 'A'));
+}
+
+/**
+ * The match with `player`'s units where they were placed. Units are matched to
+ * slots by army order (unit ids `A1`, `A2`, …). What each side remembers seeing
+ * is recomputed, so nothing seen at the auto-deployed spots lingers.
+ */
+export function applyDeployment(state: MatchState, player: PlayerId, slots: Slots): MatchState {
+  if (!allPlaced(slots)) throw new Error(`${player} has units left to place`);
+  const own = state.units.filter((u) => u.owner === player);
+  if (own.length !== slots.length)
+    throw new Error(`${player} has ${own.length} units, ${slots.length} slots`);
+  const placed = new Map(own.map((u, i) => [u.id, slots[i]!]));
+  const units = state.units.map((u) => {
+    const p = placed.get(u.id);
+    return p === undefined ? u : { ...u, position: p.position, facing: p.facing };
+  });
+  const turn = state.turn;
+  const fresh = checkUnits({ ...state, units, lastSeen: undefined, turn: turn - 1 });
+  return { ...updateMemory(fresh), turn };
 }
