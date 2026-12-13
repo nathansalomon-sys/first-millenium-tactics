@@ -27,3 +27,6 @@ const game = new Phaser.Game({
 new ResizeObserver(() => {
   game.scale.resize(parent.clientWidth * DPR, parent.clientHeight * DPR);
 }).observe(parent);
+
+// In development only (npm run dev), expose the game so test scripts can drive it.
+if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;

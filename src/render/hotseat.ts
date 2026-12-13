@@ -17,6 +17,7 @@ import type { Order } from '../engine/orders';
 import { type TurnEvent, resolveTurn } from '../engine/resolve';
 import type { MatchState } from '../engine/unit';
 import { fogOn } from '../engine/vision';
+import { type MatchResult, NO_TIME_UP, type TimeUp, matchResult } from '../engine/victory';
 
 export type Phase =
   /** Before turn 1: the player places their units in their zone (issue #8). */
@@ -34,7 +35,9 @@ export type Phase =
       readonly from: MatchState;
       readonly events: readonly TurnEvent[];
       readonly viewer: PlayerId | null;
-    };
+    }
+  /** The match is over (GDD → Timers & win conditions): the end screen shows. */
+  | { readonly kind: 'ended'; readonly result: MatchResult };
 
 export interface Loop {
   readonly match: MatchState;
@@ -49,6 +52,10 @@ export interface Loop {
   } | null;
   /** Players who still have to place their units before turn 1. */
   readonly toDeploy: readonly PlayerId[];
+  /** Timers that have run out; the result is checked at the end of the turn. */
+  readonly timeUp: TimeUp;
+  /** Set once the last turn has resolved with a result; the end screen follows its replay. */
+  readonly result: MatchResult | null;
 }
 
 /**
@@ -64,7 +71,20 @@ export function newLoop(match: MatchState, deploy = false): Loop {
     ordersA: null,
     lastTurn: null,
     toDeploy: deploy ? ['A', 'B'] : [],
+    timeUp: NO_TIME_UP,
+    result: null,
   };
+}
+
+/**
+ * A timer ran out (the client keeps the clocks): a player's 10:00, or the
+ * 25:00 match timer. The match is decided at the end of the current turn.
+ */
+export function timeRanOut(loop: Loop, who: PlayerId | 'match'): Loop {
+  const t = loop.timeUp;
+  if (who === 'match') return t.match ? loop : { ...loop, timeUp: { ...t, match: true } };
+  if (t.players.includes(who)) return loop;
+  return { ...loop, timeUp: { ...t, players: [...t.players, who] } };
 }
 
 /** The deploying player confirms where their units stand. */
@@ -84,21 +104,22 @@ export function confirmOrders(loop: Loop, orders: readonly Order[]): Loop {
     return { ...loop, phase: { kind: 'handover', to: 'B' }, ordersA: orders };
   }
   const { state, events } = resolveTurn(loop.match, loop.ordersA ?? [], orders);
-  if (fogOn(loop.match)) {
+  // Win conditions are checked at the end of every turn (GDD).
+  const result = matchResult(state, loop.timeUp);
+  const base = { ...loop, match: state, ordersA: null, toDeploy: [], result };
+  // Once the match is over nothing is hidden any more: both players watch the
+  // last turn together, with fog lifted, and then see the end screen.
+  if (fogOn(loop.match) && result === null) {
     return {
-      match: state,
+      ...base,
       phase: { kind: 'handover', to: 'A' },
-      ordersA: null,
       lastTurn: { from: loop.match, events, toWatch: ['A', 'B'] },
-      toDeploy: [],
     };
   }
   return {
-    match: state,
+    ...base,
     phase: { kind: 'playback', from: loop.match, events, viewer: null },
-    ordersA: null,
     lastTurn: null,
-    toDeploy: [],
   };
 }
 
@@ -120,10 +141,12 @@ export function handOverDone(loop: Loop): Loop {
 
 /**
  * The playback has finished. A shared replay hands the device back to Blue;
- * a player's own replay goes straight on to their planning.
+ * a player's own replay goes straight on to their planning. After the last
+ * turn of the match, the end screen shows.
  */
 export function playbackDone(loop: Loop): Loop {
   if (loop.phase.kind !== 'playback') return loop;
+  if (loop.result !== null) return { ...loop, phase: { kind: 'ended', result: loop.result } };
   const viewer = loop.phase.viewer;
   if (viewer !== null) return { ...loop, phase: { kind: 'planning', player: viewer } };
   return { ...loop, phase: { kind: 'handover', to: 'A' } };

@@ -248,6 +248,9 @@ Three timers keep a match under 25 minutes. The model is Pokémon Champions' tur
 3. **Match timer:** at 25:00, the higher remaining HP% wins. HP% is current HP across all units divided by starting HP; destroyed and fled units count as 0.
 4. **Tiebreaker:** if HP% is equal, the higher total remaining endurance % wins. If still tied, the match is a draw.
 
+- **Pause (Nathan, 2026-12-13):** a pause button in the top right corner stops the game and all three timers, for now. While paused the board is covered.
+- **Details (engineering readings, 2026-12-13, to confirm):** the timers run in pass-and-play too. Each player gets their own 1:30 turn timer each turn. The match timer also runs during deployment, hand-overs and replays; the player timers don't run during deployment. When the turn timer or a player's own timer runs out, the orders given so far are sent. A timer that runs out is acted on at the end of that turn, as the conditions above say, so the turn in progress still resolves and plays back. If both armies break in the same turn, or both player timers have run out, the match is a draw. Starting endurance for the tiebreaker is each unit's own start (Vanguard cavalry 120). Once the match is over, both players watch the last turn with fog lifted, then the end screen names the winner, the reason and what each side has left, with Home (clears the match) and Play again. On the web build, `?timers=off` switches the timers off for testing, like `?fog=off`.
+
 ## Draft balance tables
 
 Base stats for Medium units. Apply the size modifiers from Units for Small and Large. These are starting points to tune in playtests, kept in data files rather than code.
@@ -346,7 +349,7 @@ From the original doc:
 Added on 2026-11-14 while setting up the repo:
 
 - **Size names.** The MVP scope says "light, medium, heavy"; the size table and everything after it say Small, Medium, Large. Which names does the game use? The data files use `small`, `medium`, `large` until this is settled.
-- **Timers outside online play.** Do the turn, player and match timers apply in pass-and-play and against the AI, or only online?
+- **Timers outside online play.** Do the turn, player and match timers apply in pass-and-play and against the AI, or only online? Working reading (2026-12-13): on in pass-and-play, since Nathan asked for a pause button for the timer.
 - **Woods melee penalty.** "Cavalry shock ×0.5 and melee ×0.7 in woods" is read as applying to cavalry only. Confirm, or should every unit's melee be ×0.7 in woods?
 
 
