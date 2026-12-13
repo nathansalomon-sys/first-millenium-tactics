@@ -15,6 +15,7 @@ import {
   CLEAR_ORDER,
   CONFIRM_ORDERS,
   HANDOVER_DONE,
+  DEPLOY_ROSTER_WIDTH,
   HEADER_HEIGHT,
   HEX_SELECTED,
   PHASE_CHANGED,
@@ -24,7 +25,12 @@ import {
   RESTART,
   ACTION_CHOSEN,
   BACK_TO_MENU,
+  DEPLOY_ACTION,
+  DEPLOY_CHANGED,
+  type DeployAction,
+  type DeployStatus,
 } from './BoardScene';
+import { rosterGroups } from './deployment';
 import { ACTION_LABELS, type Action, type Mode } from './planning';
 import { px } from './screen';
 import { UI } from './theme';
@@ -88,6 +94,9 @@ export class HudScene extends Phaser.Scene {
   private handoverButton!: Phaser.GameObjects.Text;
   private rotateCover!: Phaser.GameObjects.Rectangle;
   private rotateText!: Phaser.GameObjects.Text;
+  /** The deployment roster and buttons (issue #8), rebuilt on each change. */
+  private deployPanel!: Phaser.GameObjects.Container;
+  private deployStatus: DeployStatus | null = null;
 
   constructor() {
     super('hud');
@@ -207,6 +216,8 @@ export class HudScene extends Phaser.Scene {
       .setVisible(false);
     for (const b of [this.dialogSubmit, this.dialogBack]) b.disableInteractive();
 
+    this.deployPanel = this.add.container(0, 0);
+
     // The rotate cover stays on top of everything.
     this.children.bringToTop(this.rotateCover);
     this.children.bringToTop(this.rotateText);
@@ -216,7 +227,9 @@ export class HudScene extends Phaser.Scene {
     this.game.events.on(HEX_SELECTED, this.show, this);
     this.game.events.on(PLAN_CHANGED, this.onPlan, this);
     this.game.events.on(PHASE_CHANGED, this.onPhase, this);
+    this.game.events.on(DEPLOY_CHANGED, this.onDeploy, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(DEPLOY_CHANGED, this.onDeploy, this);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(HEX_SELECTED, this.show, this);
       this.game.events.off(PLAN_CHANGED, this.onPlan, this);
@@ -244,6 +257,7 @@ export class HudScene extends Phaser.Scene {
     );
     this.warning.setPosition(width - gap, height - gap - this.confirmButton.height - gap);
     this.layoutMenu();
+    this.drawDeployPanel();
 
     this.dialogCover.setSize(width, height).setPosition(0, 0);
     this.dialogCover.input?.hitArea.setSize(width, height);
@@ -282,20 +296,27 @@ export class HudScene extends Phaser.Scene {
   }
 
   private onPhase(phase: PhaseStatus): void {
+    if (this.phase?.phase === 'deploy' && phase.phase !== 'deploy') {
+      this.info.setColor(UI.mutedText).setText('Tap a unit or a hex');
+    }
     this.phase = phase;
     const name = phase.player === null ? '' : OWNER_STYLE[phase.player].label;
     const turn = `Turn ${phase.turn}`;
-    if (phase.phase === 'planning') {
+    if (phase.phase === 'deploy') {
+      this.turnText.setText(`${name} deploys`).setColor(PLAYER_TEXT[phase.player!]);
+    } else if (phase.phase === 'planning') {
       this.turnText.setText(`${turn} · ${name} plans`).setColor(PLAYER_TEXT[phase.player!]);
     } else if (phase.phase === 'handover') {
-      this.turnText.setText(`${turn} · pass to ${name}`).setColor(PLAYER_TEXT[phase.player!]);
+      this.turnText
+        .setText(`${phase.deploying ? 'Deployment' : turn} · pass to ${name}`)
+        .setColor(PLAYER_TEXT[phase.player!]);
       this.handoverText.setText(`Pass the device to ${name}`);
       this.handoverButton.setText(`I'm ${name}: show my board`);
     } else {
       this.turnText.setText(`${turn} · moves playing out`).setColor(UI.text);
     }
     const covered = phase.phase === 'handover';
-    this.info.setVisible(phase.phase === 'planning');
+    this.info.setVisible(phase.phase === 'planning' || phase.phase === 'deploy');
     this.handoverCover.setVisible(covered);
     this.handoverText.setVisible(covered);
     this.handoverButton.setVisible(covered);
@@ -307,10 +328,92 @@ export class HudScene extends Phaser.Scene {
     this.layout();
   }
 
+  private onDeploy(status: DeployStatus): void {
+    this.deployStatus = status;
+    // The hint sits in the header bar, so it never covers the deployment zone.
+    this.info.setColor(UI.mutedText).setText(deployHint(status));
+    this.layout();
+  }
+
+  /**
+   * While a player deploys: their unplaced units down the left side (tap one,
+   * then a hex in the lit zone), and the deployment buttons at the bottom right.
+   */
+  private drawDeployPanel(): void {
+    this.deployPanel.removeAll(true);
+    const status = this.deployStatus;
+    if (this.phase?.phase !== 'deploy' || status === null) return;
+    const { width, height } = this.scale;
+    const gap = px(10);
+    const emit = (action: DeployAction) => () => this.game.events.emit(DEPLOY_ACTION, action);
+    const make = (label: string, onTap: () => void, on = false, enabled = true) => {
+      const b = this.add.text(0, 0, label, {
+        fontFamily: UI.fontFamily,
+        fontSize: `${px(13)}px`,
+        fontStyle: on ? 'bold' : 'normal',
+        color: !enabled ? '#6b7065' : on ? '#1b1b1b' : UI.text,
+        backgroundColor: !enabled ? '#2a2f29' : on ? '#ffd54a' : RESTART_BACKGROUND,
+        padding: { x: px(10), y: px(5) },
+      });
+      if (enabled)
+        b.setInteractive({ useHandCursor: true }).on(Phaser.Input.Events.POINTER_UP, onTap);
+      this.deployPanel.add(b);
+      return b;
+    };
+
+    // Roster, top left, in the column the board leaves free. Units of the same
+    // kind share one entry ("Medium Infantry ×4"); tapping it picks the next one.
+    let y = HEADER_HEIGHT + gap;
+    if (status.roster.length > 0) {
+      const title = this.add.text(gap, y, 'To place', {
+        fontFamily: UI.fontFamily,
+        fontSize: `${px(12)}px`,
+        color: UI.mutedText,
+      });
+      this.deployPanel.add(title);
+      y += title.height + px(4);
+    }
+    const groups = rosterGroups(status.roster);
+    const bottom = height - gap - this.restartButton.height - gap;
+    const room = bottom - y;
+    const step = Math.min(px(31), room / Math.max(1, groups.length));
+    for (const g of groups) {
+      const b = make(
+        g.count > 1 ? `${g.label} ×${g.count}` : g.label,
+        emit({ kind: 'pick', index: g.first }),
+        status.selected !== null && g.indexes.includes(status.selected),
+      );
+      b.setFixedSize(DEPLOY_ROSTER_WIDTH - 2 * gap, Math.min(b.height, step - px(3)));
+      b.setPosition(gap, y);
+      y += step;
+    }
+
+    // Buttons, bottom right, right to left.
+    let x = width - gap;
+    const row = (b: Phaser.GameObjects.Text) => {
+      b.setOrigin(1, 1).setPosition(x, height - gap);
+      x -= b.width + px(6);
+    };
+    row(make('Confirm deployment', emit({ kind: 'confirm' }), status.complete, status.complete));
+    row(make('Undo', emit({ kind: 'undo' }), false, status.canUndo));
+    row(make('Auto-deploy', emit({ kind: 'auto' })));
+    if (status.selectedPlaced) {
+      row(make('To roster', emit({ kind: 'roster' })));
+      row(make('⟳', emit({ kind: 'rotate', by: 1 })));
+      row(make('⟲', emit({ kind: 'rotate', by: -1 })));
+    }
+  }
+
   private onRestart(): void {
     if (!this.restartArmed) {
       this.restartArmed = true;
-      this.restartButton.setText('Tap again to restart').setBackgroundColor('#a23a2c');
+      this.restartButton
+        .setText(
+          this.phase?.phase === 'deploy'
+            ? 'Tap again: both players redeploy'
+            : 'Tap again to restart',
+        )
+        .setBackgroundColor('#a23a2c');
       this.layout();
       this.time.delayedCall(RESTART_CONFIRM_MS, () => this.disarmRestart());
       return;
@@ -476,4 +579,11 @@ export function describeUnit(unit: Unit, foggy = false): string {
   ];
   if (unit.type === 'archers') parts.push(`Ammo ${unit.ammo}`);
   return parts.join(' · ');
+}
+
+/** What to do next while deploying, shown in the header bar. */
+function deployHint(status: DeployStatus): string {
+  if (status.complete) return 'All placed: adjust or confirm';
+  if (status.selected !== null && !status.selectedPlaced) return 'Tap a lit hex to place';
+  return 'Tap a unit in the list or on the board';
 }

@@ -11,6 +11,7 @@
  * hidden enemies. Instead each player, right after taking the device, watches
  * the last turn from their own view and then plans (Nathan, 2026-12-11).
  */
+import { type Slots, applyDeployment } from '../engine/deploy';
 import type { PlayerId } from '../engine/map';
 import type { Order } from '../engine/orders';
 import { type TurnEvent, resolveTurn } from '../engine/resolve';
@@ -18,6 +19,8 @@ import type { MatchState } from '../engine/unit';
 import { fogOn } from '../engine/vision';
 
 export type Phase =
+  /** Before turn 1: the player places their units in their zone (issue #8). */
+  | { readonly kind: 'deploy'; readonly player: PlayerId }
   | { readonly kind: 'planning'; readonly player: PlayerId }
   /** The board is covered until the named player says they hold the device. */
   | { readonly kind: 'handover'; readonly to: PlayerId }
@@ -44,10 +47,34 @@ export interface Loop {
     readonly events: readonly TurnEvent[];
     readonly toWatch: readonly PlayerId[];
   } | null;
+  /** Players who still have to place their units before turn 1. */
+  readonly toDeploy: readonly PlayerId[];
 }
 
-export function newLoop(match: MatchState): Loop {
-  return { match, phase: { kind: 'planning', player: 'A' }, ordersA: null, lastTurn: null };
+/**
+ * A new match. With `deploy`, the device goes to Blue, who places their
+ * units and hands over; Red places theirs and hands back to Blue for turn 1; without it, turn 1 starts at once
+ * from the starting layout.
+ */
+export function newLoop(match: MatchState, deploy = false): Loop {
+  return {
+    match,
+    // Red built their army last, so the device goes back to Blue first.
+    phase: deploy ? { kind: 'handover', to: 'A' } : { kind: 'planning', player: 'A' },
+    ordersA: null,
+    lastTurn: null,
+    toDeploy: deploy ? ['A', 'B'] : [],
+  };
+}
+
+/** The deploying player confirms where their units stand. */
+export function confirmDeployment(loop: Loop, slots: Slots): Loop {
+  if (loop.phase.kind !== 'deploy') return loop;
+  const player = loop.phase.player;
+  const match = applyDeployment(loop.match, player, slots);
+  const toDeploy = loop.toDeploy.filter((p) => p !== player);
+  const next: PlayerId = toDeploy[0] ?? 'A';
+  return { ...loop, match, toDeploy, phase: { kind: 'handover', to: next } };
 }
 
 /** The planning player confirms their orders. */
@@ -63,6 +90,7 @@ export function confirmOrders(loop: Loop, orders: readonly Order[]): Loop {
       phase: { kind: 'handover', to: 'A' },
       ordersA: null,
       lastTurn: { from: loop.match, events, toWatch: ['A', 'B'] },
+      toDeploy: [],
     };
   }
   return {
@@ -70,6 +98,7 @@ export function confirmOrders(loop: Loop, orders: readonly Order[]): Loop {
     phase: { kind: 'playback', from: loop.match, events, viewer: null },
     ordersA: null,
     lastTurn: null,
+    toDeploy: [],
   };
 }
 
@@ -77,6 +106,7 @@ export function confirmOrders(loop: Loop, orders: readonly Order[]): Loop {
 export function handOverDone(loop: Loop): Loop {
   if (loop.phase.kind !== 'handover') return loop;
   const to = loop.phase.to;
+  if (loop.toDeploy.includes(to)) return { ...loop, phase: { kind: 'deploy', player: to } };
   const last = loop.lastTurn;
   if (last !== null && last.toWatch.includes(to)) {
     return {
