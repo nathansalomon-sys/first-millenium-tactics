@@ -178,7 +178,7 @@ S = Shock_type × M_size × M_arc × M_general × (1 − R_front)
 
 Cavalry shock is ×0.5 when charging an infantry unit's front arc, into woods, or uphill. These penalties stack.
 
-**Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes ×0.6. Into woods ×0.5. A unit engaged in melee can't watch for arrows and takes ×1.5 volley damage (decided 2026-12-10). A steady unit that is not engaged raises its shields or takes cover and takes ×0.5 (Nathan, 2026-12-11: "a non-engaged unit should be able to protect itself from most of the damage"). A routing unit gets no cover. Friendly units do not block volleys; woods, mountains and higher hills do.
+**Volleys.** These need line of sight and range 2–4 (+1 from higher ground), and cost 1 ammo each. Range falloff: 2 hexes ×1.0, 3 hexes ×0.8, 4 hexes and beyond (5 or 6 with the Marksman or higher ground) ×0.6 (Nathan, 2026-12-13). Into woods ×0.5. A unit engaged in melee can't watch for arrows and takes ×1.5 volley damage (decided 2026-12-10). A steady unit that is not engaged raises its shields or takes cover and takes ×0.5 (Nathan, 2026-12-11: "a non-engaged unit should be able to protect itself from most of the damage"). A routing unit gets no cover. Friendly units do not block volleys; woods, mountains and higher hills do.
 
 **Worked example.** A fresh Medium infantry unit (Melee 40, endurance 100) attacks another infantry unit's front on open ground: 40 × 1.0 × 1.0 × 1.1 × 0.7 ≈ 31 endurance and about 3 HP per turn. Two such units trading blows tire together, so each hits a little softer every turn, and one breaks on turn 4. The same attack into the flank deals 40 × 1.5 × 1.1 = 66 per turn and breaks it in 2 turns.
 

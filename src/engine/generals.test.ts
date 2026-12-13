@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { type GeneralId, enduranceMultiplier } from '../data';
-import { applyDamage, meleeDamage, shockDamage } from './damage';
+import { applyDamage, meleeDamage, shockDamage, volleyDamage } from './damage';
 import { moralePhase } from './morale';
 import { volleyRange } from './sight';
 import { EAST, WEST, at, lane, match } from './testkit';
@@ -75,6 +75,15 @@ describe('The Marksman: archers +1 range and +2 ammo', () => {
     expect(volleyRange(map, archers, at(0, 1), at(5, 1))).toEqual([2, 5]);
     expect(archers.ammo).toBe(8);
     expect(volleyRange(map, make('A2', 'archers', 0), at(0, 1), at(5, 1))).toEqual([2, 4]);
+  });
+
+  it('a volley at 5 hexes does damage, the same as one at 4 (Nathan, 2026-12-13)', () => {
+    const map = lane();
+    const archers = make('A1', 'archers', 0, 'marksman');
+    const at4 = volleyDamage(map, archers, make('B1', 'infantry', 4, null, WEST)).amount;
+    const at5 = volleyDamage(map, archers, make('B1', 'infantry', 5, null, WEST)).amount;
+    expect(at5).toBeGreaterThan(0);
+    expect(at5).toBeCloseTo(at4);
   });
 });
 

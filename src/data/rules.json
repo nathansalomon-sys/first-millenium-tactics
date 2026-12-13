@@ -46,7 +46,7 @@
   "volley": {
     "ammoPerVolley": 1,
     "maxHexesMovedBeforeVolley": 1,
-    "rangeFalloff": { "2": 1.0, "3": 0.8, "4": 0.6 },
+    "rangeFalloff": { "2": 1.0, "3": 0.8, "4": 0.6, "5": 0.6, "6": 0.6 },
     "friendlyUnitsBlock": false,
     "hitsFriendlyUnits": true,
     "engagedTargetMultiplier": 1.5,

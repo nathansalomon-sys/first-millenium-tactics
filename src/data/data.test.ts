@@ -185,4 +185,8 @@ describe('generals (GDD → Army building & generals)', () => {
     });
     expect(generals.marksman.buffs).toEqual({ volleyRangeBonus: 1, volleyAmmoBonus: 2 });
   });
+
+  it('volleys fall off to x0.6 at 4 hexes and stay there at 5 and 6 (Nathan, 2026-12-13)', () => {
+    expect(rules.volley.rangeFalloff).toEqual({ '2': 1.0, '3': 0.8, '4': 0.6, '5': 0.6, '6': 0.6 });
+  });
 });
