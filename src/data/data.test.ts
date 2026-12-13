@@ -172,3 +172,17 @@ describe('faster clashes (Nathan, 2026-12-11)', () => {
     expect(generals.bulwark.buffs.frontDamageReduction.infantry).toBe(0.4);
   });
 });
+
+describe('generals (GDD → Army building & generals)', () => {
+  it('pins the three starter generals', () => {
+    expect(generals.vanguard.buffs).toEqual({
+      shockMultiplier: 1.15,
+      startingEndurance: { cavalry: 120 },
+    });
+    expect(generals.bulwark.buffs).toEqual({
+      frontDamageReduction: { infantry: 0.4 },
+      enduranceRegenBonus: 3,
+    });
+    expect(generals.marksman.buffs).toEqual({ volleyRangeBonus: 1, volleyAmmoBonus: 2 });
+  });
+});

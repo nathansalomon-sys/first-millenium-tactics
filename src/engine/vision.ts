@@ -127,6 +127,7 @@ function masked(enemy: Unit): Unit {
     quietTurns: 0,
     lowHpRoutUsed: false,
     lastOrder: null,
+    general: null,
   };
 }
 

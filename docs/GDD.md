@@ -109,11 +109,11 @@ Each player spends a points budget (default 1,000, set per map) on up to 10 unit
 
 | General      | Style      | Passive buffs                                                                     |
 | ------------ | ---------- | --------------------------------------------------------------------------------- |
-| The Vanguard | Aggressive | Shock +15%; cavalry start with morale 80 (to redefine: see open questions)        |
+| The Vanguard | Aggressive | Shock +15%; cavalry start at 120 endurance (Nathan, 2026-12-13)                   |
 | The Bulwark  | Defensive  | Infantry front damage reduction 40% (instead of 30%); endurance regen +3 per turn |
 | The Marksman | Ranged     | Archers +1 range and +2 ammo                                                      |
 
-General names and buffs are placeholders. In the backlog, generals become units on the board with a command radius.
+The Vanguard's extra 20 endurance is a one-time cushion: rest and rally never refill a unit above 100, and endurance above 100 doesn't raise its damage (engineering readings, 2026-12-13). The Bulwark's +3 adds to the +5 a resting unit regains. The Marksman's +1 range stacks with the higher-ground bonus. An enemy's general is hidden, like its army. General names and buffs are placeholders. In the backlog, generals become units on the board with a command radius.
 
 ## Turn structure
 
@@ -349,9 +349,6 @@ Added on 2026-11-14 while setting up the repo:
 - **Timers outside online play.** Do the turn, player and match timers apply in pass-and-play and against the AI, or only online?
 - **Woods melee penalty.** "Cavalry shock ×0.5 and melee ×0.7 in woods" is read as applying to cavalry only. Confirm, or should every unit's melee be ×0.7 in woods?
 
-Added on 2026-12-11:
-
-- **The Vanguard's morale buff.** "Cavalry start with morale 80" no longer means anything now that morale is endurance, which every unit starts at 100. What should the Vanguard give cavalry instead?
 
 ## Changes from the project doc
 

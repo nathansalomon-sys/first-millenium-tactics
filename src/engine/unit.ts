@@ -2,7 +2,15 @@
  * Units and the match state (GDD → Units; docs/ARCHITECTURE.md → Suggested data model).
  * Everything here is plain data, so a match can be saved as JSON and replayed.
  */
-import { type UnitSize, type UnitType, sizes, unitMp, units } from '../data';
+import {
+  type GeneralId,
+  type UnitSize,
+  type UnitType,
+  generalBuffs,
+  sizes,
+  unitMp,
+  units,
+} from '../data';
 import type { Facing } from './facing';
 import { type Hex, hexKey } from './hex';
 import { type GameMap, PLAYERS, type PlayerId, isPassable } from './map';
@@ -33,6 +41,8 @@ export interface Unit {
   readonly lowHpRoutUsed: boolean;
   /** Repeated when the player gives this unit no new order. */
   readonly lastOrder: Order | null;
+  /** The army's general, whose passive buffs this unit gets; null for none. */
+  readonly general: GeneralId | null;
 }
 
 export interface MatchState {
@@ -54,8 +64,11 @@ export function createUnit(
   size: UnitSize,
   position: Hex,
   facing: Facing,
+  general: GeneralId | null = null,
 ): Unit {
   const t = units[type];
+  const buffs = generalBuffs(general);
+  const ammo = t.volley === null ? 0 : t.volley.ammo + buffs.volleyAmmoBonus;
   return {
     id,
     owner,
@@ -64,12 +77,13 @@ export function createUnit(
     position,
     facing,
     hp: sizes[size].hp,
-    endurance: t.endurance,
-    ammo: t.volley?.ammo ?? 0,
+    endurance: buffs.startingEndurance[type] ?? t.endurance,
+    ammo,
     status: 'steady',
     quietTurns: 0,
     lowHpRoutUsed: false,
     lastOrder: null,
+    general,
   };
 }
 
@@ -82,12 +96,19 @@ export function mpOf(unit: Pick<Unit, 'type' | 'size'>): number {
 export function createMatch(
   map: GameMap,
   seed: number,
-  options: { readonly fog?: boolean } = {},
+  options: {
+    readonly fog?: boolean;
+    /** Each player's general; a player left out has none. */
+    readonly generals?: Partial<Record<PlayerId, GeneralId>>;
+  } = {},
 ): MatchState {
   const created: Unit[] = [];
   for (const player of PLAYERS) {
     map.defaultArmy[player].forEach((u, i) => {
-      created.push(createUnit(`${player}${i + 1}`, player, u.type, u.size, u.position, u.facing));
+      const general = options.generals?.[player] ?? null;
+      created.push(
+        createUnit(`${player}${i + 1}`, player, u.type, u.size, u.position, u.facing, general),
+      );
     });
   }
   const fog = options.fog ?? true;

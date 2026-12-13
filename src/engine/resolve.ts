@@ -326,7 +326,8 @@ function movementPhase(
     if (!m.disengaging || m.moved === 0) continue;
     const unit = byId.get(m.id)!;
     const change =
-      clampEndurance(unit.endurance + rules.endurance.events.disengaging) - unit.endurance;
+      Math.max(rules.endurance.min, unit.endurance + rules.endurance.events.disengaging) -
+      unit.endurance;
     enduranceLoss.set(m.id, change);
     events.push({ kind: 'disengaged', unitId: m.id, enduranceChange: change });
   }
@@ -344,10 +345,6 @@ function movementPhase(
     rng,
   };
   return { state: next, events };
-}
-
-function clampEndurance(e: number): number {
-  return Math.min(rules.endurance.max, Math.max(rules.endurance.min, e));
 }
 
 function active(m: Mover): boolean {
