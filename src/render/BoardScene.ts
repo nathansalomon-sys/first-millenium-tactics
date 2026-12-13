@@ -92,10 +92,13 @@ import { ARC_TINT, OWNER_STYLE, drawGhost, drawOrderBadge, drawToken, facingAngl
 const HEX_SIZE = 48;
 /** Height of the HUD bar at the top of the screen, in canvas pixels. */
 export const HEADER_HEIGHT = px(34);
-/** While deploying, the board leaves this much room on the left for the "To place" list… */
+/** While deploying, the board leaves this much room on the left for the "To place" list. */
 export const DEPLOY_ROSTER_WIDTH = px(190);
-/** …and this much at the bottom for the deployment buttons, so neither covers a hex. */
-export const DEPLOY_BAR_HEIGHT = px(48);
+/**
+ * The board always leaves this much room at the bottom for the buttons
+ * (Restart, Confirm, the deployment buttons), so none of them covers a hex.
+ */
+export const BOTTOM_BAR_HEIGHT = px(52);
 /** Space kept around the board when it is fitted to the screen. */
 const FIT_MARGIN = px(8);
 /** Largest zoom: a hex about 100 CSS pixels across. */
@@ -202,7 +205,7 @@ export class BoardScene extends Phaser.Scene {
   private center: Point = { x: 0, y: 0 };
   private atFit = true;
   /** Screen space kept free of the board (the deployment panels). */
-  private inset = { left: 0, bottom: 0 };
+  private inset = { left: 0, bottom: BOTTOM_BAR_HEIGHT };
 
   /** Touches and mouse buttons currently down, by pointer id, in screen pixels. */
   private down = new Map<number, Point>();
@@ -307,8 +310,8 @@ export class BoardScene extends Phaser.Scene {
       phase.kind === 'deploy' ? newDeploy(phase.player, armyOf(this.match, phase.player)) : null;
     const inset =
       this.deploy !== null
-        ? { left: DEPLOY_ROSTER_WIDTH, bottom: DEPLOY_BAR_HEIGHT }
-        : { left: 0, bottom: 0 };
+        ? { left: DEPLOY_ROSTER_WIDTH, bottom: BOTTOM_BAR_HEIGHT }
+        : { left: 0, bottom: BOTTOM_BAR_HEIGHT };
     if (inset.left !== this.inset.left || inset.bottom !== this.inset.bottom) {
       this.inset = inset;
       this.atFit = true;
