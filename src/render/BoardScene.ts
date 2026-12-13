@@ -23,16 +23,10 @@ import {
 import { type GameMap, type MapFile, type PlayerId, cellAt, isOnMap, loadMap } from '../engine/map';
 import type { Order } from '../engine/orders';
 import type { TurnEvent } from '../engine/resolve';
-import { type MatchState, type Unit, createMatch, isOnBoard, unitAt } from '../engine/unit';
+import { type MatchState, type Unit, isOnBoard, unitAt } from '../engine/unit';
 import { fogOn, ghosts, viewFor, visibleHexes } from '../engine/vision';
-import {
-  type Loop,
-  type Phase,
-  confirmOrders,
-  handOverDone,
-  newLoop,
-  playbackDone,
-} from './hotseat';
+import { type Loop, type Phase, confirmOrders, handOverDone, playbackDone } from './hotseat';
+import { freshMatch } from './home';
 import {
   type Plan,
   clearOrder,
@@ -239,7 +233,7 @@ export class BoardScene extends Phaser.Scene {
     const seed = Math.floor(Math.random() * 0x7fffffff);
     // Fog of war is on unless the page address says ?fog=off (for testing, Nathan 2026-12-10).
     const fog = new URLSearchParams(window.location.search).get('fog') !== 'off';
-    this.loop = newLoop(createMatch(this.map, seed, { fog }));
+    this.loop = freshMatch(this.map, seed, fog);
     this.enterPhase();
   }
 
