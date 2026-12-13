@@ -38,8 +38,8 @@ export function endSummary(result: MatchResult, match: MatchState): EndSummary {
   if (result.reason === 'decisive') {
     reason =
       loser === null
-        ? 'Both armies broke in the same turn.'
-        : `Every ${name(loser)} unit is routing, destroyed or has left the field.`;
+        ? 'Both armies were destroyed or fled in the same turn.'
+        : `Every ${name(loser)} unit is destroyed or has fled the field.`;
   } else if (result.reason === 'playerTimer') {
     reason =
       loser === null

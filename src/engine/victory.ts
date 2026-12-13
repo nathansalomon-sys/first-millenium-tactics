@@ -8,7 +8,7 @@ import { PLAYERS, type PlayerId } from './map';
 import type { MatchState, Unit } from './unit';
 
 export type WinReason =
-  /** Every enemy unit is destroyed, has left the map, or is routing. */
+  /** Every enemy unit is destroyed or has left the map (Nathan, 2026-12-13). */
   | 'decisive'
   /** The loser's 15:00 player timer ran out. */
   | 'playerTimer'
@@ -69,9 +69,13 @@ export function strength(state: MatchState, player: PlayerId): Strength {
   };
 }
 
-/** True when every one of the player's units is destroyed, fled or routing. */
-export function broken(state: MatchState, player: PlayerId): boolean {
-  return state.units.filter((u) => u.owner === player).every((u) => u.status !== 'steady');
+/**
+ * True when none of the player's units is left on the field: every one is
+ * destroyed or has fled. Routing units still count as on the field, so the
+ * match goes on while they can rally or be caught (Nathan, 2026-12-13).
+ */
+export function eliminated(state: MatchState, player: PlayerId): boolean {
+  return state.units.filter((u) => u.owner === player).every(gone);
 }
 
 /** Equal up to floating-point noise. */
@@ -86,16 +90,14 @@ function higher(a: number, b: number): PlayerId | null {
 /**
  * The match result at the end of a turn, or null if the match goes on.
  * Conditions are checked in the GDD's order: decisive victory, player timer,
- * match timer by HP%, then endurance %. Engineering readings (2026-12-13): if
- * both armies break in the same turn, or both player timers have run out, the
- * match is a draw.
+ * match timer by HP%, then endurance %. If both armies are destroyed or flee
+ * in the same turn, the match is a draw (Nathan, 2026-12-13); so is both
+ * player timers running out (engineering reading).
  */
 export function matchResult(state: MatchState, timeUp: TimeUp = NO_TIME_UP): MatchResult | null {
-  const brokenSides = PLAYERS.filter((p) => broken(state, p));
-  if (brokenSides.length === 2) return { winner: null, reason: 'decisive' };
-  if (brokenSides.length === 1) {
-    return { winner: brokenSides[0] === 'A' ? 'B' : 'A', reason: 'decisive' };
-  }
+  const out = PLAYERS.filter((p) => eliminated(state, p));
+  if (out.length === 2) return { winner: null, reason: 'decisive' };
+  if (out.length === 1) return { winner: out[0] === 'A' ? 'B' : 'A', reason: 'decisive' };
   const outOfTime = PLAYERS.filter((p) => timeUp.players.includes(p));
   if (outOfTime.length === 2) return { winner: null, reason: 'playerTimer' };
   if (outOfTime.length === 1) {

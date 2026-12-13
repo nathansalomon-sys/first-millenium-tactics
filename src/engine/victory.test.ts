@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EAST, WEST, at, lane, match } from './testkit';
 import { type MatchState, type Unit, createUnit } from './unit';
-import { broken, matchResult, strength } from './victory';
+import { eliminated, matchResult, strength } from './victory';
 
 const map = lane();
 const a1 = createUnit('A1', 'A', 'infantry', 'medium', at(1, 1), EAST);
@@ -11,31 +11,42 @@ const b2 = createUnit('B2', 'B', 'archers', 'medium', at(8, 1), WEST);
 
 const state = (units: Unit[]): MatchState => match(map, units);
 
-describe('decisive victory (GDD: Timers & win conditions)', () => {
+describe('decisive victory (GDD: Timers & win conditions; Nathan, 2026-12-13)', () => {
   it('goes on while both sides have a steady unit', () => {
     expect(matchResult(state([a1, a2, b1, b2]))).toBeNull();
   });
 
-  it('wins when every enemy unit is routing, destroyed or fled', () => {
-    const s = state([a1, a2, { ...b1, status: 'routing' }, { ...b2, status: 'destroyed', hp: 0 }]);
-    expect(broken(s, 'B')).toBe(true);
+  it('goes on while the enemy still has routing units on the field', () => {
+    const s = state([a1, a2, { ...b1, status: 'routing' }, { ...b2, status: 'routing' }]);
+    expect(eliminated(s, 'B')).toBe(false);
+    expect(matchResult(s)).toBeNull();
+  });
+
+  it('wins when every enemy unit is destroyed or has fled', () => {
+    const s = state([
+      { ...a1, status: 'routing' },
+      a2,
+      { ...b1, status: 'fled' },
+      { ...b2, status: 'destroyed', hp: 0 },
+    ]);
+    expect(eliminated(s, 'B')).toBe(true);
     expect(matchResult(s)).toEqual({ winner: 'A', reason: 'decisive' });
-    const fled = state([{ ...a1, status: 'fled' }, { ...a2, status: 'routing' }, b1, b2]);
+    const fled = state([{ ...a1, status: 'fled' }, { ...a2, status: 'destroyed' }, b1, b2]);
     expect(matchResult(fled)).toEqual({ winner: 'B', reason: 'decisive' });
   });
 
-  it('is a draw when both armies break in the same turn', () => {
+  it('is a draw when both armies are destroyed or flee in the same turn', () => {
     const s = state([
-      { ...a1, status: 'routing' },
+      { ...a1, status: 'destroyed' },
       { ...a2, status: 'fled' },
-      { ...b1, status: 'routing' },
+      { ...b1, status: 'fled' },
       { ...b2, status: 'destroyed' },
     ]);
     expect(matchResult(s)).toEqual({ winner: null, reason: 'decisive' });
   });
 
   it('comes before the timers', () => {
-    const s = state([a1, a2, { ...b1, status: 'routing' }, { ...b2, status: 'routing' }]);
+    const s = state([a1, a2, { ...b1, status: 'fled' }, { ...b2, status: 'destroyed' }]);
     expect(matchResult(s, { players: ['A'], match: true })).toEqual({
       winner: 'A',
       reason: 'decisive',

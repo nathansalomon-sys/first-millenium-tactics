@@ -14,14 +14,14 @@ describe('end screen text', () => {
       ...match(lane(), [
         { ...a1, hp: 90, endurance: 50 },
         { ...a2, hp: 70, endurance: 30 },
-        { ...b1, status: 'routing' as const, hp: 40, endurance: 0 },
+        { ...b1, status: 'fled' as const, hp: 40, endurance: 0 },
         { ...b2, status: 'destroyed' as const, hp: 0, endurance: 0 },
       ]),
       turn: 9,
     };
     const e = endSummary({ winner: 'A', reason: 'decisive' }, s);
     expect(e.headline).toBe('Blue wins');
-    expect(e.reason).toBe('Every Red unit is routing, destroyed or has left the field.');
+    expect(e.reason).toBe('Every Red unit is destroyed or has fled the field.');
     expect(e.sides).toEqual([
       {
         player: 'A',
@@ -32,8 +32,8 @@ describe('end screen text', () => {
       {
         player: 'B',
         name: 'Red',
-        strength: 'HP 20% · Endurance 0%',
-        units: '0 steady · 1 routing · 1 lost',
+        strength: 'HP 0% · Endurance 0%',
+        units: '0 steady · 0 routing · 2 lost',
       },
     ]);
     expect(e.turns).toBe('8 turns played');
@@ -64,7 +64,7 @@ describe('end screen text', () => {
     expect(draw.headline).toBe('Draw');
     expect(draw.winner).toBeNull();
     expect(endSummary({ winner: null, reason: 'decisive' }, s).reason).toBe(
-      'Both armies broke in the same turn.',
+      'Both armies were destroyed or fled in the same turn.',
     );
   });
 });
