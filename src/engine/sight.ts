@@ -11,7 +11,7 @@
  * woods hex. Where the line runs exactly along a hex edge, it is clear if
  * either side is clear.
  */
-import { rules, terrain, units } from '../data';
+import { generalBuffs, rules, terrain, units } from '../data';
 import { type Hex, hexDistance, hexLine } from './hex';
 import { type GameMap, cellAt } from './map';
 import type { MatchState, Unit } from './unit';
@@ -43,7 +43,10 @@ export function volleyRange(map: GameMap, shooter: Unit, from: Hex, to: Hex): [n
   if (volley === null) return [0, -1];
   const high = (cellAt(map, from)?.elevation ?? 0) > (cellAt(map, to)?.elevation ?? 0);
   const bonus = high ? rules.elevation.archerRangeBonusFromHigherGround : 0;
-  return [volley.rangeMin, volley.rangeMax + bonus];
+  return [
+    volley.rangeMin,
+    volley.rangeMax + bonus + generalBuffs(shooter.general).volleyRangeBonus,
+  ];
 }
 
 /** Why `shooter`, standing at `from`, cannot volley at `to`, or null if it can. */

@@ -19,6 +19,38 @@ export const UNIT_SIZES = Object.keys(sizes) as UnitSize[];
 
 export { generals, rules, sizes, terrain, units };
 
+/** A general's passive buffs, with every buff it lacks set to "no effect". */
+export interface GeneralBuffs {
+  /** Multiplies the shock of every unit in the army. */
+  readonly shockMultiplier: number;
+  /** Starting endurance by unit type, where it differs from the type's own. */
+  readonly startingEndurance: Partial<Record<UnitType, number>>;
+  /** Front damage reduction by unit type, replacing the type's own. */
+  readonly frontDamageReduction: Partial<Record<UnitType, number>>;
+  /** Added to the endurance a resting unit regains each turn. */
+  readonly enduranceRegenBonus: number;
+  /** Added to archers' longest volley range. */
+  readonly volleyRangeBonus: number;
+  /** Added to archers' starting ammo. */
+  readonly volleyAmmoBonus: number;
+}
+
+const NO_BUFFS: GeneralBuffs = {
+  shockMultiplier: 1,
+  startingEndurance: {},
+  frontDamageReduction: {},
+  enduranceRegenBonus: 0,
+  volleyRangeBonus: 0,
+  volleyAmmoBonus: 0,
+};
+
+export const GENERAL_IDS = Object.keys(generals) as GeneralId[];
+
+/** The buffs of `general` (GDD → Army building & generals); none for no general. */
+export function generalBuffs(general: GeneralId | null): GeneralBuffs {
+  return general === null ? NO_BUFFS : { ...NO_BUFFS, ...generals[general].buffs };
+}
+
 /** Points cost of one unit: the type's base cost x the size's cost multiplier. */
 export function unitCost(type: UnitType, size: UnitSize): number {
   return Math.round(units[type].baseCost * sizes[size].costMultiplier);
@@ -30,7 +62,8 @@ export function unitCost(type: UnitType, size: UnitSize): number {
  */
 export function enduranceMultiplier(endurance: number): number {
   const { base, perEndurancePoint } = rules.damage.enduranceMultiplier;
-  return base + endurance * perEndurancePoint;
+  // Endurance above 100 (Vanguard cavalry start at 120) is a cushion, not extra punch.
+  return base + Math.min(endurance, rules.endurance.max) * perEndurancePoint;
 }
 
 export type Arc = 'front' | 'flank' | 'rear';

@@ -9,13 +9,14 @@
  * The functions here return D and S *before* the random spread, so tests can
  * check the formula exactly; `rollSpread` draws the ±15% from the match seed.
  *
- * Not yet: M_general is 1 until generals arrive (GDD → Army building &
- * generals).
+ * M_general: the Vanguard's shock ×1.15 and the Bulwark's infantry front cover
+ * (GDD → Army building & generals); the other buffs live where they apply.
  */
 import {
   type Arc,
   arcMultiplier,
   enduranceMultiplier,
+  generalBuffs,
   rules,
   sizes,
   terrain,
@@ -53,7 +54,9 @@ export function elevationMultiplier(map: GameMap, from: Hex, to: Hex): number {
 
 /** The defender's front damage reduction, which applies only to front-arc hits. */
 function frontReduction(defender: Unit, arc: Arc): number {
-  return arc === 'front' ? units[defender.type].frontDamageReduction : 0;
+  if (arc !== 'front') return 0;
+  const general = generalBuffs(defender.general).frontDamageReduction[defender.type];
+  return general ?? units[defender.type].frontDamageReduction;
 }
 
 /**
@@ -133,6 +136,7 @@ export function shockDamage(map: GameMap, attacker: Unit, defender: Unit): Damag
     units[attacker.type].shock *
     sizes[attacker.size].shockMultiplier *
     arcMultiplier(attacker.type, arc) *
+    generalBuffs(attacker.general).shockMultiplier *
     (1 - frontReduction(defender, arc));
   if (attacker.type === 'cavalry') {
     const penalty = rules.shock.cavalryPenaltyMultiplier;

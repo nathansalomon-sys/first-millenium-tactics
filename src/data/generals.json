@@ -4,7 +4,7 @@
     "style": "Aggressive",
     "buffs": {
       "shockMultiplier": 1.15,
-      "startingMorale": { "cavalry": 80 }
+      "startingEndurance": { "cavalry": 120 }
     }
   },
   "bulwark": {

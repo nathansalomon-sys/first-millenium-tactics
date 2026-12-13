@@ -23,7 +23,7 @@
  *
  * Every change is computed from the state after melee and applied together.
  */
-import { rules, sizes } from '../data';
+import { generalBuffs, rules, sizes } from '../data';
 import type { Arc } from '../data';
 import { hexDistance } from './hex';
 import { isEngaged } from './range';
@@ -161,7 +161,7 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
 
   // Steady units these events have worn down to 0 endurance rout as well.
   const enduranceAfter = (u: Unit): number =>
-    clamp(u.endurance + (eventChange.get(u.id) ?? 0), rules.endurance);
+    clamp(u.endurance + (eventChange.get(u.id) ?? 0), ceiling(u));
   const broken = ids.filter((id) => {
     const u = byId.get(id)!;
     if (u.status !== 'steady' || status.get(id) !== 'steady') return false;
@@ -189,7 +189,7 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
       return {
         ...u,
         status: 'steady',
-        endurance: clamp(afterEvents + rules.rally.regainsEndurance, rules.endurance),
+        endurance: clamp(afterEvents + rules.rally.regainsEndurance, ceiling(u)),
         quietTurns: 0,
         lastOrder: null,
       };
@@ -197,8 +197,9 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
     if (now !== 'steady') return u;
     const engaged = fought.has(u.id) || isEngaged(state, u);
     const canRegen = !engaged && !shot.has(u.id) && afterEvents >= rules.endurance.noRegenBelow;
+    const regen = rules.endurance.regenPerTurn + generalBuffs(u.general).enduranceRegenBonus;
     const endurance = canRegen
-      ? Math.min(rules.endurance.max, afterEvents + rules.endurance.regenPerTurn)
+      ? Math.max(afterEvents, Math.min(rules.endurance.max, afterEvents + regen))
       : afterEvents;
     if (endurance > afterEvents)
       events.push({ kind: 'recovered', unitId: u.id, amount: endurance - afterEvents });
@@ -210,6 +211,15 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
 
 function lowHp(u: Unit): boolean {
   return u.hp < sizes[u.size].hp * rules.rout.belowHpFraction;
+}
+
+/**
+ * Endurance never rises above 100 (rules.endurance.max), but a unit that
+ * started higher (Vanguard cavalry at 120) keeps what it has left: gains stop
+ * at 100 or at its current endurance, whichever is higher.
+ */
+function ceiling(u: Unit): { min: number; max: number } {
+  return { min: rules.endurance.min, max: Math.max(rules.endurance.max, u.endurance) };
 }
 
 function clamp(value: number, range: { min: number; max: number }): number {
