@@ -60,3 +60,21 @@ describe('auto-deploy (until units are placed by hand, issue #8)', () => {
     expect(s.units.filter((u) => u.owner === 'B')).toHaveLength(map.defaultArmy.B.length);
   });
 });
+
+describe('auto-deploy skips impassable hexes in a zone (QA note on PR 47)', () => {
+  it('never places a unit on a river hex inside the zone', () => {
+    // Turn Blue's front-centre hexes into river.
+    const front = new Set(['8,11', '9,11', '10,11', '11,11']);
+    const wet = {
+      ...map,
+      cells: map.cells.map((c, i) =>
+        front.has(`${i % map.width},${Math.floor(i / map.width)}`)
+          ? { ...c, terrain: 'river' as const }
+          : c,
+      ),
+    };
+    const layout = autoDeploy(wet, 'A', army(n(6, 'infantry')));
+    expect(layout.every((u) => isPassable(wet, u.position))).toBe(true);
+    expect(new Set(layout.map((u) => hexKey(u.position))).size).toBe(6);
+  });
+});

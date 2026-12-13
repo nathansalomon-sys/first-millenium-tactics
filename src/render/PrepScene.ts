@@ -210,19 +210,19 @@ export class PrepScene extends Phaser.Scene {
     } else {
       this.button('Add unit', x, actionsY, () => this.update_(addUnit(p)), false, !canAdd(p));
     }
-    this.button("Use the map's default army", x, actionsY + row + px(8), () =>
+    const def = this.button("Use the map's default army", x, actionsY + row + px(8), () =>
       this.update_(useDefaultArmy(p)),
     );
 
-    // Right column: the generals.
-    const gx = Math.max(x + px(330), width * 0.66);
-    const genW = width - m - gx;
-    this.text('General', gx, top, UI.mutedText, 13);
-    let gy = top + px(22);
-    GENERAL_IDS.forEach((id: GeneralId) => {
-      const b = this.button(
+    // The generals, in a row under the pickers: three buttons that wrap their
+    // buff text, so they fit a small phone (QA B1 on PR 47).
+    const gy = def.y + def.height + px(10);
+    const gap = px(6);
+    const genW = (width - m - x - 2 * gap) / 3;
+    GENERAL_IDS.forEach((id: GeneralId, i) => {
+      this.button(
         `${generals[id].name}\n${generalSummary(id)}`,
-        gx,
+        x + i * (genW + gap),
         gy,
         () => this.update_(pickGeneral(p, id)),
         p.draft.general === id,
@@ -230,7 +230,6 @@ export class PrepScene extends Phaser.Scene {
         .setFontSize(px(12))
         .setFixedSize(genW, 0)
         .setWordWrapWidth(genW - px(20));
-      gy += b.height + px(6);
     });
 
     // Confirm, with the reason it is disabled.
@@ -244,7 +243,8 @@ export class PrepScene extends Phaser.Scene {
       problems.length > 0,
     ).setOrigin(1, 1);
     if (problems.length > 0) {
-      this.text(problems.join('\n'), width - m, height - m - confirm.height - px(6), '#ffb74d', 13)
+      // Beside Confirm, on the bottom row, clear of the generals above.
+      this.text(problems.join('\n'), width - m - confirm.width - px(10), height - m, '#ffb74d', 12)
         .setOrigin(1, 1)
         .setAlign('right');
     }

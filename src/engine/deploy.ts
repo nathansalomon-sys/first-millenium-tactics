@@ -11,14 +11,14 @@
 import type { Army } from './army';
 import { arcOf } from './facing';
 import { type Hex, axialToOffset, hexDistance } from './hex';
-import { type GameMap, type PlayerId, type StartingUnit, deploymentZone } from './map';
+import { type GameMap, type PlayerId, type StartingUnit, deploymentZone, isPassable } from './map';
 
 /** Where each unit of `army` starts, in the army's order. Throws if the zone is too small. */
 export function autoDeploy(map: GameMap, player: PlayerId, army: Army): StartingUnit[] {
   const preset = map.defaultArmy[player];
   if (sameUnits(army, preset)) return [...preset];
 
-  const zone = deploymentZone(map, player);
+  const zone = deploymentZone(map, player).filter((h) => isPassable(map, h));
   if (army.units.length > zone.length)
     throw new Error(`${army.units.length} units do not fit in a zone of ${zone.length} hexes`);
   const enemy = deploymentZone(map, player === 'A' ? 'B' : 'A');
