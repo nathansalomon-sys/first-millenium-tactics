@@ -77,7 +77,7 @@ export function newLoop(match: MatchState, deploy = false): Loop {
 }
 
 /**
- * A timer ran out (the client keeps the clocks): a player's 10:00, or the
+ * A timer ran out (the client keeps the clocks): a player's 15:00, or the
  * 25:00 match timer. The match is decided at the end of the current turn.
  */
 export function timeRanOut(loop: Loop, who: PlayerId | 'match'): Loop {

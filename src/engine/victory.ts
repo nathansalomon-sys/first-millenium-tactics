@@ -10,7 +10,7 @@ import type { MatchState, Unit } from './unit';
 export type WinReason =
   /** Every enemy unit is destroyed, has left the map, or is routing. */
   | 'decisive'
-  /** The loser's 10:00 player timer ran out. */
+  /** The loser's 15:00 player timer ran out. */
   | 'playerTimer'
   /** At 25:00, the higher remaining HP% wins. */
   | 'matchTimer'

@@ -44,7 +44,7 @@ describe('decisive victory (GDD: Timers & win conditions)', () => {
 });
 
 describe('player timer', () => {
-  it('a player whose 10:00 runs out loses', () => {
+  it('a player whose 15:00 runs out loses', () => {
     const s = state([a1, a2, b1, b2]);
     expect(matchResult(s, { players: ['B'], match: false })).toEqual({
       winner: 'A',

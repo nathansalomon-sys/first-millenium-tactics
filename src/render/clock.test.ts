@@ -7,17 +7,17 @@ const handover: Phase = { kind: 'handover', to: 'B' };
 const deploy: Phase = { kind: 'deploy', player: 'A' };
 
 describe('match timers (GDD: Timers & win conditions)', () => {
-  it('start at 1:30 per turn, 10:00 per player, 25:00 per match', () => {
+  it('start at 1:30 per turn, 15:00 per player, 25:00 per match', () => {
     const c = newClock();
     expect(formatTime(c.turn)).toBe('1:30');
-    expect(formatTime(c.player.A)).toBe('10:00');
+    expect(formatTime(c.player.A)).toBe('15:00');
     expect(formatTime(c.match)).toBe('25:00');
   });
 
   it('a planning player spends their turn and player timer; the match timer always runs', () => {
     const { clock } = tick(newClock(), blue, 10_000);
     expect(clock.turn).toBe(80_000);
-    expect(clock.player).toEqual({ A: 590_000, B: 600_000 });
+    expect(clock.player).toEqual({ A: 890_000, B: 900_000 });
     expect(clock.match).toBe(1_490_000);
   });
 
@@ -25,7 +25,7 @@ describe('match timers (GDD: Timers & win conditions)', () => {
     for (const phase of [deploy, handover]) {
       const { clock } = tick(newClock(), phase, 10_000);
       expect(clock.match).toBe(1_490_000);
-      expect(clock.player).toEqual({ A: 600_000, B: 600_000 });
+      expect(clock.player).toEqual({ A: 900_000, B: 900_000 });
       expect(clock.turn).toBe(90_000);
     }
   });
@@ -33,7 +33,7 @@ describe('match timers (GDD: Timers & win conditions)', () => {
   it('a new planning phase gets a fresh 1:30', () => {
     const { clock } = tick(newClock(), blue, 60_000);
     expect(startTurnTimer(clock).turn).toBe(90_000);
-    expect(startTurnTimer(clock).player.A).toBe(540_000);
+    expect(startTurnTimer(clock).player.A).toBe(840_000);
   });
 
   it('orders are due when the turn timer runs out', () => {
@@ -43,7 +43,7 @@ describe('match timers (GDD: Timers & win conditions)', () => {
   });
 
   it('a player timer running out makes orders due and reports the player once', () => {
-    const low = { ...newClock(), player: { A: 500, B: 600_000 } };
+    const low = { ...newClock(), player: { A: 500, B: 900_000 } };
     const first = tick(low, blue, 1000);
     expect(first.expired).toEqual({ ordersDue: true, playerUp: 'A', matchUp: false });
     expect(tick(first.clock, blue, 1000).expired.playerUp).toBeNull();

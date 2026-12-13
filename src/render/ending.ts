@@ -1,6 +1,7 @@
 /**
  * What the end-of-match screen says, kept apart from Phaser so it can be tested.
  */
+import { rules } from '../data';
 import { PLAYERS, type PlayerId } from '../engine/map';
 import type { MatchState } from '../engine/unit';
 import { type MatchResult, strength } from '../engine/victory';
@@ -43,7 +44,7 @@ export function endSummary(result: MatchResult, match: MatchState): EndSummary {
     reason =
       loser === null
         ? "Both players' clocks ran out."
-        : `${name(loser)}'s 10-minute clock ran out.`;
+        : `${name(loser)}'s ${rules.timers.playerSeconds / 60}-minute clock ran out.`;
   } else if (result.reason === 'matchTimer') {
     reason = `Time's up: ${name(w!)} kept more of their army (HP ${pct(s[w!].hp)} to ${pct(s[loser!].hp)}).`;
   } else if (w === null) {

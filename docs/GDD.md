@@ -238,18 +238,18 @@ Three timers keep a match under 25 minutes. The model is Pokémon Champions' tur
 | Timer  | Length                    | Counts during                           | When it runs out                                                              |
 | ------ | ------------------------- | --------------------------------------- | ----------------------------------------------------------------------------- |
 | Turn   | 1:30                      | Each order phase                        | Units without a new order repeat their last order; engaged units stay engaged |
-| Player | 10:00 for the whole match | Only while that player is giving orders | That player loses                                                             |
+| Player | 15:00 for the whole match | Only while that player is giving orders | That player loses                                                             |
 | Match  | 25:00                     | The whole match, from deployment onward | The match is decided by remaining strength (below)                            |
 
 **Win conditions, checked at the end of every turn**
 
 1. **Decisive victory:** every enemy unit is destroyed, has left the map, or is routing.
-2. **Player timer:** a player whose 10:00 runs out loses.
+2. **Player timer:** a player whose 15:00 runs out loses (raised from 10:00 by Nathan, 2026-12-13).
 3. **Match timer:** at 25:00, the higher remaining HP% wins. HP% is current HP across all units divided by starting HP; destroyed and fled units count as 0.
 4. **Tiebreaker:** if HP% is equal, the higher total remaining endurance % wins. If still tied, the match is a draw.
 
 - **Pause (Nathan, 2026-12-13):** a pause button in the top right corner stops the game and all three timers, for now. While paused the board is covered.
-- **Details (engineering readings, 2026-12-13, to confirm):** the timers run in pass-and-play too. Each player gets their own 1:30 turn timer each turn. The match timer also runs during deployment, hand-overs and replays; the player timers don't run during deployment. When the turn timer or a player's own timer runs out, the orders given so far are sent. A timer that runs out is acted on at the end of that turn, as the conditions above say, so the turn in progress still resolves and plays back. If both armies break in the same turn, or both player timers have run out, the match is a draw. Starting endurance for the tiebreaker is each unit's own start (Vanguard cavalry 120). Once the match is over, both players watch the last turn with fog lifted, then the end screen names the winner, the reason and what each side has left, with Home (clears the match) and Play again. On the web build, `?timers=off` switches the timers off for testing, like `?fog=off`.
+- **Details (engineering readings, 2026-12-13, to confirm):** the timers run in pass-and-play too. Each player gets their own 1:30 turn timer each turn. The match timer also runs during deployment, hand-overs and replays; the player timers don't run during deployment. When the turn timer or a player's own timer runs out, the orders given so far are sent. A timer that runs out is acted on at the end of that turn, as the conditions above say, so the turn in progress still resolves and plays back; if the match timer runs out during a replay or hand-over, one more full turn is played (kept by Nathan, 2026-12-13). If both armies break in the same turn, or both player timers have run out, the match is a draw. Starting endurance for the tiebreaker is each unit's own start (Vanguard cavalry 120). Once the match is over, both players watch the last turn with fog lifted, then the end screen names the winner, the reason and what each side has left, with Home (clears the match) and Play again. On the web build, `?timers=off` switches the timers off for testing, like `?fog=off`.
 
 ## Draft balance tables
 

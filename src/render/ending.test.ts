@@ -48,7 +48,7 @@ describe('end screen text', () => {
       { ...b1, hp: 50 },
     ]);
     expect(endSummary({ winner: 'B', reason: 'playerTimer' }, s).reason).toBe(
-      "Blue's 10-minute clock ran out.",
+      "Blue's 15-minute clock ran out.",
     );
     expect(endSummary({ winner: 'A', reason: 'matchTimer' }, s).reason).toBe(
       "Time's up: Blue kept more of their army (HP 60% to 50%).",

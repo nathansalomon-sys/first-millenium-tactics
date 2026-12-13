@@ -5,7 +5,7 @@
  *
  * - Turn, 1:30: counts down while a player gives orders; restarts each time a
  *   player starts planning (in pass-and-play each player gets their own 1:30).
- * - Player, 10:00 each: counts only while that player gives orders.
+ * - Player, 15:00 each: counts only while that player gives orders.
  * - Match, 25:00: counts the whole match, from deployment onward, hand-overs
  *   and replays included.
  *
@@ -51,7 +51,7 @@ export function setPaused(clock: Clock, paused: boolean): Clock {
 export interface Expired {
   /** The planning player's orders are due: the turn timer or their player timer hit 0. */
   readonly ordersDue: boolean;
-  /** The planning player's own 10:00 hit 0 this tick. */
+  /** The planning player's own 15:00 hit 0 this tick. */
   readonly playerUp: PlayerId | null;
   /** The 25:00 match timer hit 0 this tick. */
   readonly matchUp: boolean;
