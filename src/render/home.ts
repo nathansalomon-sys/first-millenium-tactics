@@ -4,7 +4,8 @@
  */
 import { version } from '../../package.json';
 import { createMatch } from '../engine/unit';
-import type { GameMap } from '../engine/map';
+import type { Army } from '../engine/army';
+import type { GameMap, PlayerId } from '../engine/map';
 import { type Loop, newLoop } from './hotseat';
 
 export const TITLE = 'First-Millennium Tactics';
@@ -12,7 +13,15 @@ export const COPYRIGHT = '© 2026 Nathan Salomon';
 /** Read from package.json when the game is built. */
 export const VERSION = `v${version}`;
 
-/** A brand-new hot-seat match on `map`: fresh units, turn 1, Blue plans first. */
-export function freshMatch(map: GameMap, seed: number, fog: boolean): Loop {
-  return newLoop(createMatch(map, seed, { fog }));
+/**
+ * A brand-new hot-seat match on `map`: fresh units, turn 1, Blue plans first.
+ * Each player brings the army from the prep screen, or the map's default army.
+ */
+export function freshMatch(
+  map: GameMap,
+  seed: number,
+  fog: boolean,
+  armies: Partial<Record<PlayerId, Army>> = {},
+): Loop {
+  return newLoop(createMatch(map, seed, { fog, armies }));
 }
