@@ -1,7 +1,7 @@
 /**
  * The title screen (issue #6): the game's name, the copyright line, the
  * version in a corner and a Start button that begins a new hot-seat match.
- * Map selection (issue #7) will sit between Start and the board.
+ * Start opens the prep screen (map, armies and generals; issue #7).
  */
 import Phaser from 'phaser';
 import { COPYRIGHT, TITLE, VERSION } from './home';
@@ -42,7 +42,7 @@ export class HomeScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true })
-      .on(Phaser.Input.Events.POINTER_UP, () => this.scene.start('board'));
+      .on(Phaser.Input.Events.POINTER_UP, () => this.scene.start('prep'));
 
     this.layout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);

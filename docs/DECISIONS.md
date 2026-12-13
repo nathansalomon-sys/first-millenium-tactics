@@ -23,6 +23,7 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 
 ## 2026-12-13
 
+- **Prep screen and auto-deploy** (issue #7; engineering choices to confirm). Start → choose a map → Blue builds an army and picks a general → hand-over → Red does the same → the battle. A general must be picked before Confirm. Until units are placed by hand (issue #8), armies are auto-deployed: the map's default army keeps the map's layout; any other army puts infantry in the front rank from the centre out, cavalry beside it on the wings, archers in the rank behind, all facing the way the map's default army faces.
 - **Volleys at 5 and 6 hexes ×0.6** (Nathan, from the designer's PR 46 review). Shots beyond 4 hexes, possible with the Marksman's +1 range or the +1 from higher ground, had no falloff value and did no damage. They now use the 4-hex value, ×0.6. The Bulwark keeps 40% front cover (Nathan).
 - **Vanguard cavalry start at 120 endurance** (Nathan, on a card: "morale 80" no longer meant anything once morale became endurance). Engineering readings to confirm: the extra 20 is a cushion, so rest, rally and morale gains never lift a unit above 100 (or above what it already has), and the damage multiplier treats anything above 100 as 100. Generals are now applied by the engine: Vanguard shock ×1.15, Bulwark infantry front reduction 40% and +3 regen on top of the usual +5, Marksman archers +1 range and +2 ammo. An enemy's general is hidden in a player's view.
 

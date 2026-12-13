@@ -14,6 +14,8 @@ import {
 import type { Facing } from './facing';
 import { type Hex, hexKey } from './hex';
 import { type GameMap, PLAYERS, type PlayerId, isPassable } from './map';
+import type { Army } from './army';
+import { autoDeploy } from './deploy';
 import type { Order } from './orders';
 import { type Memory, updateMemory } from './vision';
 import { type RngState, createRng } from './rng';
@@ -92,20 +94,27 @@ export function mpOf(unit: Pick<Unit, 'type' | 'size'>): number {
   return unitMp(unit.type, unit.size);
 }
 
-/** Starting state of a match on `map`, with each player's default army. */
+/**
+ * Starting state of a match on `map`. Each player brings their army (the map's
+ * default army if none is given), auto-deployed in their zone.
+ */
 export function createMatch(
   map: GameMap,
   seed: number,
   options: {
     readonly fog?: boolean;
-    /** Each player's general; a player left out has none. */
+    /** Each player's general; a player left out has none. Ignored for a player given an army. */
     readonly generals?: Partial<Record<PlayerId, GeneralId>>;
+    /** Each player's army from the prep screen; a player left out gets the map's default army. */
+    readonly armies?: Partial<Record<PlayerId, Army>>;
   } = {},
 ): MatchState {
   const created: Unit[] = [];
   for (const player of PLAYERS) {
-    map.defaultArmy[player].forEach((u, i) => {
-      const general = options.generals?.[player] ?? null;
+    const army = options.armies?.[player];
+    const general = army?.general ?? options.generals?.[player] ?? null;
+    const layout = army === undefined ? map.defaultArmy[player] : autoDeploy(map, player, army);
+    layout.forEach((u, i) => {
       created.push(
         createUnit(`${player}${i + 1}`, player, u.type, u.size, u.position, u.facing, general),
       );

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BoardScene } from './render/BoardScene';
 import { HomeScene } from './render/HomeScene';
 import { HudScene } from './render/HudScene';
+import { PrepScene } from './render/PrepScene';
 import { DPR } from './render/screen';
 
 const parent = document.getElementById('game')!;
@@ -19,7 +20,7 @@ const game = new Phaser.Game({
     zoom: 1 / DPR,
   },
   // The first scene in the list opens first: the home screen.
-  scene: [HomeScene, BoardScene, HudScene],
+  scene: [HomeScene, PrepScene, BoardScene, HudScene],
 });
 
 // Follow window resizes and phone rotation.

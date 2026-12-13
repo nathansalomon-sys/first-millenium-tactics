@@ -10,7 +10,6 @@
  * a hex. The camera math lives in layout.ts so it can be unit-tested.
  */
 import Phaser from 'phaser';
-import riverCrossing from '../data/maps/river-crossing.json';
 import { type Facing, arcOfSide } from '../engine/facing';
 import {
   DIRECTIONS,
@@ -20,7 +19,9 @@ import {
   neighbor,
   offsetToAxial,
 } from '../engine/hex';
-import { type GameMap, type MapFile, type PlayerId, cellAt, isOnMap, loadMap } from '../engine/map';
+import { type GameMap, type PlayerId, cellAt, isOnMap } from '../engine/map';
+import { MAPS, mapById } from './maps';
+import type { MatchSetup } from './PrepScene';
 import type { Order } from '../engine/orders';
 import type { TurnEvent } from '../engine/resolve';
 import { type MatchState, type Unit, isOnBoard, unitAt } from '../engine/unit';
@@ -164,8 +165,15 @@ export class BoardScene extends Phaser.Scene {
     super('board');
   }
 
-  create(): void {
-    this.map = loadMap(riverCrossing as MapFile);
+  /** The map and armies from the prep screen; kept so Restart replays the same setup. */
+  private setup: MatchSetup | null = null;
+
+  create(data?: Partial<MatchSetup>): void {
+    // Started from the prep screen with a map and armies; otherwise the first
+    // map with its default armies.
+    this.setup =
+      data?.mapId === undefined ? null : { mapId: data.mapId, armies: data.armies ?? {} };
+    this.map = this.setup === null ? MAPS[0]! : mapById(this.setup.mapId);
     const px = boardPixelSize(this.map.width, this.map.height, HEX_SIZE);
     this.board = { width: px.x, height: px.y };
 
@@ -233,7 +241,7 @@ export class BoardScene extends Phaser.Scene {
     const seed = Math.floor(Math.random() * 0x7fffffff);
     // Fog of war is on unless the page address says ?fog=off (for testing, Nathan 2026-12-10).
     const fog = new URLSearchParams(window.location.search).get('fog') !== 'off';
-    this.loop = freshMatch(this.map, seed, fog);
+    this.loop = freshMatch(this.map, seed, fog, this.setup?.armies);
     this.enterPhase();
   }
 
