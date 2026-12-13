@@ -3,7 +3,7 @@ import type { Facing } from '../engine/facing';
 import { type Hex, offsetToAxial } from '../engine/hex';
 import { type MapFile, loadMap } from '../engine/map';
 import { type MatchState, createUnit } from '../engine/unit';
-import { confirmOrders, handOverDone, newLoop, playbackDone } from './hotseat';
+import { confirmOrders, handOverDone, newLoop, playbackDone, timeRanOut } from './hotseat';
 import type { Order } from '../engine/orders';
 
 const at = (col: number, row: number): Hex => offsetToAxial({ col, row });
@@ -109,5 +109,40 @@ describe('pass-and-play with fog on: each player watches their own replay', () =
   it('on turn 1 there is nothing to watch', () => {
     const loop = handOverDone(confirmOrders(newLoop(fogged), [moveA]));
     expect(loop.phase).toEqual({ kind: 'planning', player: 'B' });
+  });
+});
+
+describe('the end of the match (GDD: Timers & win conditions)', () => {
+  /** Blue plans, hands over, Red plans: one full turn. */
+  const playTurn = (loop: ReturnType<typeof newLoop>) =>
+    confirmOrders(handOverDone(confirmOrders(loop, [])), []);
+
+  it('a player whose clock ran out loses at the end of the turn, after its replay', () => {
+    let loop = timeRanOut(newLoop(start), 'B');
+    expect(loop.timeUp).toEqual({ players: ['B'], match: false });
+    loop = playTurn(loop);
+    expect(loop.result).toEqual({ winner: 'A', reason: 'playerTimer' });
+    expect(loop.phase.kind).toBe('playback');
+    loop = playbackDone(loop);
+    expect(loop.phase).toEqual({ kind: 'ended', result: { winner: 'A', reason: 'playerTimer' } });
+  });
+
+  it('with fog on, the last turn is replayed for both players with nothing hidden', () => {
+    let loop = timeRanOut(newLoop({ ...start, fog: true }), 'match');
+    loop = playTurn(loop);
+    expect(loop.phase).toMatchObject({ kind: 'playback', viewer: null });
+    expect(loop.result).toEqual({ winner: null, reason: 'tiebreaker' });
+    expect(playbackDone(loop).phase.kind).toBe('ended');
+  });
+
+  it('the match goes on while no condition is met', () => {
+    const loop = playbackDone(playTurn(newLoop(start)));
+    expect(loop.result).toBeNull();
+    expect(loop.phase).toEqual({ kind: 'handover', to: 'A' });
+  });
+
+  it('a timer running out twice changes nothing', () => {
+    const once = timeRanOut(timeRanOut(newLoop(start), 'A'), 'match');
+    expect(timeRanOut(timeRanOut(once, 'A'), 'match')).toBe(once);
   });
 });

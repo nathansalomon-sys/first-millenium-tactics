@@ -108,8 +108,8 @@ describe('worked examples (GDD: Combat model, Draft balance tables)', () => {
 });
 
 describe('timers (GDD: Timers & win conditions)', () => {
-  it('uses 1:30 per turn, 10:00 per player and 25:00 per match', () => {
-    expect(rules.timers).toEqual({ turnSeconds: 90, playerSeconds: 600, matchSeconds: 1500 });
+  it('uses 1:30 per turn, 15:00 per player and 25:00 per match', () => {
+    expect(rules.timers).toEqual({ turnSeconds: 90, playerSeconds: 900, matchSeconds: 1500 });
   });
 });
 

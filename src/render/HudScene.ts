@@ -1,8 +1,9 @@
 /**
  * The HUD bar across the top of the screen: the map name, the turn and whose
  * turn it is to plan, and what the selected hex is (terrain, elevation,
- * movement cost). Also the order buttons, the Restart button and the
- * pass-and-play hand-over screen. It sits in its own scene so the board
+ * movement cost), the timers and the pause button at the top right. Also the
+ * order buttons, the Restart button, the pass-and-play hand-over screen and
+ * the end-of-match screen. It sits in its own scene so the board
  * camera's zoom and pan never move it.
  */
 import Phaser from 'phaser';
@@ -29,7 +30,12 @@ import {
   DEPLOY_CHANGED,
   type DeployAction,
   type DeployStatus,
+  CLOCK_CHANGED,
+  GO_HOME,
+  SET_PAUSED,
 } from './BoardScene';
+import { type Clock, LOW_TIME_MS, formatTime } from './clock';
+import { endSummary } from './ending';
 import { rosterGroups } from './deployment';
 import { ACTION_LABELS, type Action, type Mode } from './planning';
 import { px } from './screen';
@@ -97,6 +103,18 @@ export class HudScene extends Phaser.Scene {
   /** The deployment roster and buttons (issue #8), rebuilt on each change. */
   private deployPanel!: Phaser.GameObjects.Container;
   private deployStatus: DeployStatus | null = null;
+  /** Timers, right of the header bar: the planner's turn and player time, and the match. */
+  private turnClock!: Phaser.GameObjects.Text;
+  private playerClock!: Phaser.GameObjects.Text;
+  private matchClock!: Phaser.GameObjects.Text;
+  private clock: Clock | null = null;
+  private pauseButton!: Phaser.GameObjects.Rectangle;
+  private pauseIcon!: Phaser.GameObjects.Graphics;
+  private pauseCover!: Phaser.GameObjects.Rectangle;
+  private pauseText!: Phaser.GameObjects.Text;
+  private resumeButton!: Phaser.GameObjects.Text;
+  /** The end-of-match screen, rebuilt when the match ends. */
+  private endPanel!: Phaser.GameObjects.Container;
 
   constructor() {
     super('hud');
@@ -107,6 +125,14 @@ export class HudScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Phaser reuses this object for every match: start clean (issue #7).
+    this.status = null;
+    this.phase = null;
+    this.deployStatus = null;
+    this.clock = null;
+    this.restartArmed = false;
+    this.menu = new Map();
+
     this.bar = this.add.rectangle(0, 0, 1, HEADER_HEIGHT, UI.headerBackground).setOrigin(0, 0);
     const style = { fontFamily: UI.fontFamily, fontSize: `${px(15)}px`, color: UI.text };
     this.title = this.add
@@ -122,6 +148,21 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setResolution(1);
     this.info.setColor(UI.mutedText).setText('Tap a unit or a hex');
+    const clockStyle = { ...style, fontSize: `${px(14)}px`, fontStyle: 'bold' };
+    this.turnClock = this.add.text(0, HEADER_HEIGHT / 2, '', clockStyle).setOrigin(1, 0.5);
+    this.playerClock = this.add.text(0, HEADER_HEIGHT / 2, '', clockStyle).setOrigin(1, 0.5);
+    this.matchClock = this.add
+      .text(0, HEADER_HEIGHT / 2, '', { ...clockStyle, color: UI.mutedText })
+      .setOrigin(1, 0.5);
+    for (const t of [this.turnClock, this.playerClock, this.matchClock]) t.setResolution(1);
+
+    // Pause, in the top right corner (Nathan, 2026-12-13).
+    this.pauseButton = this.add
+      .rectangle(0, HEADER_HEIGHT / 2, px(40), HEADER_HEIGHT - px(6), 0x3a4136)
+      .setOrigin(1, 0.5)
+      .setInteractive({ useHandCursor: true })
+      .on(Phaser.Input.Events.POINTER_UP, () => this.togglePause());
+    this.pauseIcon = this.add.graphics();
 
     // Order buttons, floating at the bottom right over the board.
     this.confirmButton = this.button('Confirm orders', () => this.onConfirm());
@@ -218,6 +259,23 @@ export class HudScene extends Phaser.Scene {
 
     this.deployPanel = this.add.container(0, 0);
 
+    // Paused: the board is covered (so a paused game hides the plan too) until Resume.
+    this.pauseCover = this.add
+      .rectangle(0, 0, 1, 1, UI.background)
+      .setOrigin(0, 0)
+      .setVisible(false);
+    this.pauseText = this.add
+      .text(0, 0, 'Paused', { ...style, fontSize: `${px(24)}px`, fontStyle: 'bold' })
+      .setOrigin(0.5, 1)
+      .setResolution(1)
+      .setVisible(false);
+    this.resumeButton = this.button('Resume', () => this.togglePause())
+      .setOrigin(0.5, 0)
+      .setVisible(false);
+    this.resumeButton.disableInteractive();
+
+    this.endPanel = this.add.container(0, 0);
+
     // The rotate cover stays on top of everything.
     this.children.bringToTop(this.rotateCover);
     this.children.bringToTop(this.rotateText);
@@ -228,7 +286,9 @@ export class HudScene extends Phaser.Scene {
     this.game.events.on(PLAN_CHANGED, this.onPlan, this);
     this.game.events.on(PHASE_CHANGED, this.onPhase, this);
     this.game.events.on(DEPLOY_CHANGED, this.onDeploy, this);
+    this.game.events.on(CLOCK_CHANGED, this.onClock, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(CLOCK_CHANGED, this.onClock, this);
       this.game.events.off(DEPLOY_CHANGED, this.onDeploy, this);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(HEX_SELECTED, this.show, this);
@@ -241,12 +301,28 @@ export class HudScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.bar.setSize(width, HEADER_HEIGHT);
     // On narrow phones, drop the map name before the bar's text runs off the edge.
-    const roomy = this.title.width + this.turnText.width + this.info.width + px(38) < width;
+    // Right side, right to left: pause, match time, player time, turn time.
+    const gap = px(10);
+    this.pauseButton.setPosition(width - px(4), HEADER_HEIGHT / 2);
+    this.drawPauseIcon();
+    let right = this.pauseButton.visible
+      ? width - px(4) - this.pauseButton.width - gap
+      : width - gap;
+    for (const t of [this.matchClock, this.playerClock, this.turnClock]) {
+      if (!t.visible || t.text === '') continue;
+      t.setX(right);
+      right -= t.width + px(12);
+    }
+    const roomy =
+      this.title.width + this.turnText.width + this.info.width + px(52) < right + px(12);
     this.title.setVisible(roomy);
     this.turnText.setX(roomy ? this.title.x + this.title.width + px(14) : this.title.x);
     this.info.setX(this.turnText.x + this.turnText.width + px(14));
+    // A long unit line drops to a smaller two-line font rather than run under the timers.
+    const room = Math.max(px(60), right + px(12) - px(14) - this.info.x);
+    this.info.setFontSize(px(15)).setWordWrapWidth(null);
+    if (this.info.width > room) this.info.setFontSize(px(11)).setWordWrapWidth(room);
 
-    const gap = px(10);
     this.restartButton.setPosition(gap, height - gap);
     this.confirmButton.setPosition(width - gap, height - gap);
     this.clearButton.setPosition(width - gap - this.confirmButton.width - gap, height - gap);
@@ -270,6 +346,12 @@ export class HudScene extends Phaser.Scene {
     this.handoverCover.input?.hitArea.setSize(width, height - HEADER_HEIGHT);
     this.handoverText.setPosition(width / 2, (height + HEADER_HEIGHT) / 2 - px(8));
     this.handoverButton.setPosition(width / 2, (height + HEADER_HEIGHT) / 2 + px(8));
+
+    this.pauseCover.setSize(width, height - HEADER_HEIGHT).setPosition(0, HEADER_HEIGHT);
+    this.pauseCover.input?.hitArea.setSize(width, height - HEADER_HEIGHT);
+    this.pauseText.setPosition(width / 2, (height + HEADER_HEIGHT) / 2 - px(8));
+    this.resumeButton.setPosition(width / 2, (height + HEADER_HEIGHT) / 2 + px(8));
+    this.drawEndPanel();
 
     const portrait = height > width;
     this.rotateCover.setVisible(portrait).setSize(width, height);
@@ -312,9 +394,19 @@ export class HudScene extends Phaser.Scene {
         .setColor(PLAYER_TEXT[phase.player!]);
       this.handoverText.setText(`Pass the device to ${name}`);
       this.handoverButton.setText(`I'm ${name}: show my board`);
+    } else if (phase.phase === 'ended') {
+      this.turnText.setText('Battle over').setColor(UI.text);
     } else {
       this.turnText.setText(`${turn} · moves playing out`).setColor(UI.text);
     }
+    // A timer can end the planning with the "incomplete orders?" check still open.
+    if (phase.phase !== 'planning' && this.dialogCover.visible) this.setDialog(false);
+    const ended = phase.phase === 'ended';
+    this.restartButton.setVisible(!ended);
+    this.pauseButton.setVisible(!ended);
+    if (ended) this.pauseButton.disableInteractive();
+    else this.pauseButton.setInteractive({ useHandCursor: true });
+    this.refreshClocks();
     const covered = phase.phase === 'handover';
     this.info.setVisible(phase.phase === 'planning' || phase.phase === 'deploy');
     this.handoverCover.setVisible(covered);
@@ -326,6 +418,163 @@ export class HudScene extends Phaser.Scene {
     if (!covered) this.handoverButton.disableInteractive();
     this.refreshOrderButtons();
     this.layout();
+  }
+
+  private onClock(clock: Clock): void {
+    const before = this.clock;
+    this.clock = clock;
+    if ((before?.paused ?? false) !== clock.paused) this.showPaused(clock.paused);
+    this.refreshClocks();
+  }
+
+  private togglePause(): void {
+    if (this.clock === null || this.phase?.phase === 'ended') return;
+    this.game.events.emit(SET_PAUSED, !this.clock.paused);
+  }
+
+  private showPaused(paused: boolean): void {
+    for (const o of [this.pauseCover, this.pauseText, this.resumeButton]) o.setVisible(paused);
+    if (paused) {
+      this.pauseCover.setInteractive(); // swallows taps so nothing reaches the board
+      this.resumeButton.setInteractive({ useHandCursor: true });
+      if (this.dialogCover.visible) this.setDialog(false);
+    } else {
+      this.pauseCover.disableInteractive();
+      this.resumeButton.disableInteractive();
+    }
+    this.layout();
+  }
+
+  /** Two bars to pause; a triangle to resume. */
+  private drawPauseIcon(): void {
+    const g = this.pauseIcon.clear();
+    if (!this.pauseButton.visible) return;
+    const cx = this.pauseButton.x - this.pauseButton.width / 2;
+    const cy = HEADER_HEIGHT / 2;
+    const h = px(14);
+    g.fillStyle(0xe8e6d9, 1);
+    if (this.clock?.paused) {
+      g.fillTriangle(cx - px(5), cy - h / 2, cx - px(5), cy + h / 2, cx + px(7), cy);
+    } else {
+      g.fillRect(cx - px(6), cy - h / 2, px(4), h);
+      g.fillRect(cx + px(2), cy - h / 2, px(4), h);
+    }
+  }
+
+  /** Turn and player time show while someone plans; the match time always. */
+  private refreshClocks(): void {
+    const clock = this.clock;
+    const phase = this.phase;
+    const on = clock !== null && clock.enabled && phase !== null && phase.phase !== 'ended';
+    const planner = on && phase.phase === 'planning' ? phase.player : null;
+    const shown = () =>
+      [this.turnClock, this.playerClock, this.matchClock]
+        .map((t) => `${t.visible}${t.text}`)
+        .join();
+    const before = shown();
+    const setClock = (
+      t: Phaser.GameObjects.Text,
+      text: string | null,
+      ms: number,
+      color: string,
+    ) => {
+      t.setVisible(text !== null);
+      if (text === null) return;
+      if (t.text !== text) t.setText(text);
+      t.setColor(ms < LOW_TIME_MS ? '#ff7a66' : color);
+    };
+    setClock(
+      this.turnClock,
+      planner !== null ? `Orders ${formatTime(clock!.turn)}` : null,
+      clock?.turn ?? Infinity,
+      UI.text,
+    );
+    setClock(
+      this.playerClock,
+      planner !== null
+        ? `${OWNER_STYLE[planner].label} ${formatTime(clock!.player[planner])}`
+        : null,
+      planner !== null ? clock!.player[planner] : Infinity,
+      planner !== null ? PLAYER_TEXT[planner] : UI.text,
+    );
+    setClock(
+      this.matchClock,
+      on ? (clock!.match > 0 ? `Match ${formatTime(clock!.match)}` : 'Last turn') : null,
+      on ? clock!.match : Infinity,
+      UI.mutedText,
+    );
+    if (before !== shown()) this.layout();
+    else this.drawPauseIcon();
+  }
+
+  /** The end-of-match screen: who won, why, and what each side has left. */
+  private drawEndPanel(): void {
+    this.endPanel.removeAll(true);
+    const phase = this.phase;
+    if (phase?.phase !== 'ended' || phase.result === null || phase.final === null) return;
+    const { width, height } = this.scale;
+    const e = endSummary(phase.result, phase.final);
+    const cover = this.add
+      .rectangle(0, HEADER_HEIGHT, width, height - HEADER_HEIGHT, 0x000000, 0.4)
+      .setOrigin(0, 0)
+      .setInteractive(); // swallows taps; the final board shows through
+    this.endPanel.add(cover);
+    const wrap = Math.min(width * 0.86, px(560));
+    const text = (content: string, size: number, color: string, bold = false) => {
+      const t = this.add
+        .text(width / 2, 0, content, {
+          fontFamily: UI.fontFamily,
+          fontSize: `${px(size)}px`,
+          fontStyle: bold ? 'bold' : 'normal',
+          color,
+          align: 'center',
+          wordWrap: { width: wrap },
+        })
+        .setOrigin(0.5, 0)
+        .setResolution(1);
+      this.endPanel.add(t);
+      return t;
+    };
+    const items: { t: Phaser.GameObjects.Text; after: number }[] = [
+      {
+        t: text(e.headline, 30, e.winner === null ? UI.text : PLAYER_TEXT[e.winner], true),
+        after: px(6),
+      },
+      { t: text(e.reason, 15, UI.text), after: px(14) },
+      ...e.sides.map((side) => ({
+        t: text(`${side.name}: ${side.strength} · ${side.units}`, 14, PLAYER_TEXT[side.player]),
+        after: px(4),
+      })),
+      { t: text(e.turns, 13, UI.mutedText), after: px(16) },
+    ];
+    const home = this.button('Home', () => this.game.events.emit(GO_HOME))
+      .setOrigin(1, 0)
+      .setBackgroundColor(RESTART_BACKGROUND)
+      .setColor(UI.text);
+    const again = this.button('Play again', () => this.game.events.emit(RESTART)).setOrigin(0, 0);
+    this.endPanel.add([home, again]);
+    const total = items.reduce((sum, i) => sum + i.t.height + i.after, 0) + home.height;
+    const pad = px(14);
+    const top = HEADER_HEIGHT + Math.max(pad + px(4), (height - HEADER_HEIGHT - total) / 2);
+    const card = this.add
+      .rectangle(
+        width / 2,
+        top - pad,
+        Math.min(width * 0.94, px(600)),
+        total + 2 * pad,
+        UI.headerBackground,
+        0.96,
+      )
+      .setOrigin(0.5, 0)
+      .setStrokeStyle(px(1), 0x3a4136);
+    this.endPanel.addAt(card, 1);
+    let y = top;
+    for (const i of items) {
+      i.t.setY(y);
+      y += i.t.height + i.after;
+    }
+    home.setPosition(width / 2 - px(6), y);
+    again.setPosition(width / 2 + px(6), y);
   }
 
   private onDeploy(status: DeployStatus): void {
