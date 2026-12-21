@@ -93,10 +93,13 @@ export function summarize(matches: readonly AiMatch[]): BatchSummary {
     const w = m.result.winner;
     wins[w ?? 'draw']++;
     reasons[m.result.reason] = (reasons[m.result.reason] ?? 0) + 1;
-    for (const p of ['A', 'B'] as const) {
-      const g = (byGeneral[m.generals[p]] ??= { played: 0, won: 0 });
-      g.played++;
-      if (w === p) g.won++;
+    // A match between two of the same general says nothing about that general.
+    if (m.generals.A !== m.generals.B) {
+      for (const p of ['A', 'B'] as const) {
+        const g = (byGeneral[m.generals[p]] ??= { played: 0, won: 0 });
+        g.played++;
+        if (w === p) g.won++;
+      }
     }
     if (w !== null) {
       decided++;
@@ -131,10 +134,11 @@ const pct = (x: number): string => `${Math.round(x * 100)}%`;
 
 /** A plain-text report of a batch on one map. */
 export function formatSummary(map: string, s: BatchSummary): string {
-  const generals = Object.entries(s.winsByGeneral)
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([g, r]) => `${g} ${r.won}/${r.played} (${pct(r.won / r.played)})`)
-    .join(', ');
+  const generals =
+    Object.entries(s.winsByGeneral)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([g, r]) => `${g} ${r.won}/${r.played} (${pct(r.won / r.played)})`)
+      .join(', ') || 'no matches between different generals';
   const reasons = Object.entries(s.reasons)
     .map(([r, n]) => `${r} ${n}`)
     .join(', ');
@@ -145,6 +149,6 @@ export function formatSummary(map: string, s: BatchSummary): string {
     `  Turns: median ${s.turns.median}, range ${s.turns.min}–${s.turns.max}`,
     `  First rout: median turn ${s.firstRout.median ?? '–'}, no rout in ${s.firstRout.never} matches`,
     `  HP left: winner ${pct(s.winnerHp)}, loser ${pct(s.loserHp)}`,
-    `  Wins by general: ${generals}`,
+    `  Wins by general (matches between different generals): ${generals}`,
   ].join('\n');
 }

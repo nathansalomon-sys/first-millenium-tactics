@@ -68,13 +68,13 @@ AI_FOG=off AI_MAX_TURNS=60 AI_VERBOSE=1 npm run ai:batch
 
 Each match uses the map's default armies, with each side's general drawn from the seed, and fog on. There are no clocks, so a match still going after 40 turns (`AI_MAX_TURNS`) is decided as if the 25:00 match timer had run out (HP%, then endurance %). The report gives wins by side and by general, how matches ended, turns to the end, the turn of the first rout and HP left. It is a balance tool: the numbers say as much about the AI as about the rules, so read them as a hint, not a verdict.
 
-First run (30 matches, River Crossing, 2026-12-21): Blue 60%, Red 40%; 28 decisive, 2 on the match timer; median 23.5 turns; first rout on turn 3; the winner keeps about two thirds of its HP. Generals were even (48–52%). The AI beats an army that only holds from either side in about 14–16 turns.
+First run (30 matches, River Crossing, 2026-12-21): Blue 60%, Red 40%; 28 decisive, 2 on the match timer; median 23.5 turns; first rout on turn 3; the winner keeps about two thirds of its HP. Generals were even: 45–55% in the 16 matches between two different generals. The AI beats an army that only holds from either side in about 14–16 turns.
 
 ## Not yet
 
 - Looking a turn or two ahead with the engine (the GDD's optional step).
 - Difficulty levels.
-- A smarter army plan: holding a hill, refusing a flank, keeping a reserve, retreating to rally.
+- A smarter army plan: holding the line, falling back to rally (issue #53), holding a hill, refusing a flank, keeping a reserve.
 - Searching for a hidden enemy once its last-known position turns out empty.
 
 ## Tuning
