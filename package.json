@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "FMT \u2014 a 1v1 hex tactics game about first-millennium warfare (working title).",
+  "description": "FMT — a 1v1 hex tactics game about first-millennium warfare (working title).",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
