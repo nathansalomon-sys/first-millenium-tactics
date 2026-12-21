@@ -7,7 +7,7 @@
  * endurance %).
  */
 import { GENERAL_IDS, type GeneralId } from '../data';
-import type { GameMap, PlayerId } from '../engine/map';
+import { type GameMap, type MapFile, type PlayerId, loadMap } from '../engine/map';
 import { resolveTurn } from '../engine/resolve';
 import { createRng, nextInt } from '../engine/rng';
 import { type MatchState, createMatch } from '../engine/unit';
@@ -151,4 +151,29 @@ export function formatSummary(map: string, s: BatchSummary): string {
     `  HP left: winner ${pct(s.winnerHp)}, loser ${pct(s.loserHp)}`,
     `  Wins by general (matches between different generals): ${generals}`,
   ].join('\n');
+}
+
+/**
+ * A fairness board for the AI (designer review of PR 52): `file`'s size and
+ * Blue army on open ground with no terrain, and Red's army Blue's turned
+ * 180°. Neither side has an edge, so over many matches each should win about
+ * half; a lopsided result points at a bias in the AI, not the rules.
+ */
+export function fairnessMap(file: MapFile): GameMap {
+  const { width: w, height: h } = file;
+  const red = file.defaultArmy.A.map((u) => ({
+    ...u,
+    col: w - 1 - u.col,
+    row: h - 1 - u.row,
+    facing: (u.facing + 3) % 6,
+  }));
+  return loadMap({
+    ...file,
+    id: `${file.id}-fair`,
+    name: `${file.name} (open, mirrored armies)`,
+    terrain: Array(h).fill('.'.repeat(w)),
+    elevation: Array(h).fill('0'.repeat(w)),
+    zones: file.zones,
+    defaultArmy: { A: file.defaultArmy.A, B: red },
+  });
 }

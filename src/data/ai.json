@@ -21,5 +21,7 @@
   "volleyMinValue": 4,
   "ammoReserve": 2,
   "lowAmmoPenalty": 3,
-  "archersInMelee": 30
+  "archersInMelee": 30,
+  "huntAtMostEnemies": 3,
+  "huntOutnumberRatio": 2
 }
