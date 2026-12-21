@@ -14,7 +14,7 @@ import { matchResult } from '../engine/victory';
 import { isVisibleTo } from '../engine/vision';
 import { MAPS } from '../render/maps';
 import { formatSummary, playAiMatch, summarize } from './batch';
-import { aiOrders, aiView } from './plan';
+import { aiOrders, aiView, armyPosture } from './plan';
 
 /** An open 12 x 9 field; Blue's zone on the left, Red's on the right. */
 const field = loadMap({
@@ -119,6 +119,86 @@ describe('scoring AI', () => {
     const router: Unit = { ...unit('B1', 'infantry', 7, 4, EAST), status: 'routing', endurance: 0 };
     const state = match(field, [unit('A1', 'cavalry', 4, 4, EAST), router]);
     expect(orderOf(state, 'A1')).toEqual({ kind: 'pursue', unitId: 'A1', target: 'B1' });
+  });
+});
+
+describe('army posture (#53)', () => {
+  const posture = (state: MatchState, p: 'A' | 'B') => {
+    const view = aiView(state, p);
+    return armyPosture(
+      view,
+      p,
+      view.units.some((u) => u.owner !== p && u.status === 'steady'),
+    );
+  };
+  const endOf = (state: MatchState, id: string) => {
+    const o = orderOf(state, id);
+    return o.kind === 'move'
+      ? o.path[o.path.length - 1]!
+      : state.units.find((u) => u.id === id)!.position;
+  };
+  const col = (h: { q: number; r: number }) => h.q + (h.r - (h.r & 1)) / 2;
+
+  it('equal armies in sight of each other both attack; with the enemy out of sight they advance', () => {
+    const state = match(field, [
+      unit('A1', 'infantry', 3, 3, EAST),
+      unit('A2', 'infantry', 3, 5, EAST),
+      unit('B1', 'infantry', 8, 3, WEST),
+      unit('B2', 'infantry', 8, 5, WEST),
+    ]);
+    expect(posture(state, 'A')).toBe('attack');
+    expect(posture(state, 'B')).toBe('attack');
+    const apart = {
+      ...state,
+      fog: true,
+      units: state.units.map((u) =>
+        u.owner === 'A'
+          ? { ...u, position: at(0, u.id === 'A1' ? 3 : 5) }
+          : { ...u, position: at(11, u.id === 'B1' ? 3 : 5) },
+      ),
+    };
+    expect(posture(apart, 'A')).toBe('advance');
+  });
+
+  it('a clearly stronger army with the enemy in sight attacks; the weaker one falls back', () => {
+    const state = match(field, [
+      unit('A1', 'infantry', 3, 2, EAST),
+      unit('A2', 'infantry', 3, 4, EAST),
+      unit('A3', 'infantry', 3, 6, EAST),
+      unit('B1', 'infantry', 8, 4, WEST),
+    ]);
+    expect(posture(state, 'A')).toBe('attack');
+    expect(posture(state, 'B')).toBe('fallBack');
+    // Falling back, B1 heads for its home edge (the east edge).
+    expect(col(endOf(state, 'B1'))).toBeGreaterThan(8);
+  });
+
+  it('a weaker army not yet in contact holds and does not walk at the enemy', () => {
+    const state = match(field, [
+      unit('A1', 'infantry', 2, 3, EAST),
+      unit('A2', 'infantry', 2, 5, EAST),
+      unit('A3', 'infantry', 2, 7, EAST),
+      unit('B1', 'infantry', 8, 2, WEST),
+      unit('B2', 'infantry', 8, 4, WEST),
+      unit('B3', 'infantry', 8, 6, WEST),
+      unit('B4', 'archers', 9, 4, WEST),
+    ]);
+    expect(posture(state, 'A')).toBe('hold');
+    for (const id of ['A1', 'A2', 'A3']) expect(col(endOf(state, id))).toBeLessThanOrEqual(2);
+  });
+
+  it('with the enemy broken and out of sight, the army hunts for the rest on their side', () => {
+    const gone: Unit = { ...unit('B1', 'infantry', 11, 0, WEST), status: 'destroyed' };
+    const state = {
+      ...match(field, [
+        unit('A1', 'infantry', 1, 4, EAST),
+        unit('B2', 'infantry', 11, 8, WEST),
+        gone,
+      ]),
+      fog: true,
+    };
+    expect(state.units.some((u) => u.id === 'B2' && isVisibleTo(state, 'A', u))).toBe(false);
+    expect(col(endOf(state, 'A1'))).toBeGreaterThan(1);
   });
 });
 
