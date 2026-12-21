@@ -259,7 +259,9 @@ export class BoardScene extends Phaser.Scene {
     // Started from the prep screen with a map and armies; otherwise the first
     // map with its default armies.
     this.setup =
-      data?.mapId === undefined ? null : { mapId: data.mapId, armies: data.armies ?? {} };
+      data?.mapId === undefined
+        ? null
+        : { mapId: data.mapId, armies: data.armies ?? {}, ai: data.ai ?? null };
     this.map = this.setup === null ? MAPS[0]! : mapById(this.setup.mapId);
     const px = boardPixelSize(this.map.width, this.map.height, HEX_SIZE);
     this.board = { width: px.x, height: px.y };
@@ -338,7 +340,15 @@ export class BoardScene extends Phaser.Scene {
     // Fog of war is on unless the page address says ?fog=off (for testing, Nathan 2026-12-10).
     const fog = new URLSearchParams(window.location.search).get('fog') !== 'off';
     // From the prep screen, each player places their units by hand first (issue #8).
-    this.loop = freshMatch(this.map, seed, fog, this.setup?.armies, this.setup !== null);
+    // Against the AI, it plays its side from its own view (issue #51).
+    this.loop = freshMatch(
+      this.map,
+      seed,
+      fog,
+      this.setup?.armies,
+      this.setup !== null,
+      this.setup?.ai ?? null,
+    );
     this.enterPhase();
   }
 

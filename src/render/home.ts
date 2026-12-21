@@ -16,7 +16,8 @@ export const VERSION = `v${version}`;
 /**
  * A brand-new hot-seat match on `map`: fresh units, turn 1, Blue plans first.
  * Each player brings the army from the prep screen, or the map's default army.
- * With `deploy`, each player first places their units by hand.
+ * With `deploy`, each player first places their units by hand. With `ai`, the
+ * AI plays that side (issue #51).
  */
 export function freshMatch(
   map: GameMap,
@@ -24,6 +25,7 @@ export function freshMatch(
   fog: boolean,
   armies: Partial<Record<PlayerId, Army>> = {},
   deploy = false,
+  ai: PlayerId | null = null,
 ): Loop {
-  return newLoop(createMatch(map, seed, { fog, armies }), deploy);
+  return newLoop(createMatch(map, seed, { fog, armies }), deploy, ai);
 }
