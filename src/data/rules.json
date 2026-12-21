@@ -33,7 +33,7 @@
   },
   "elevation": {
     "uphillMoveCost": 1,
-    "maxClimbPerStep": 1,
+    "maxLevelChangePerStep": 1,
     "attackDownhillMultiplier": 1.2,
     "attackUphillMultiplier": 0.8,
     "archerRangeBonusFromHigherGround": 1,

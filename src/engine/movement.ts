@@ -17,9 +17,9 @@ import type { GameMap } from './map';
  * MP a unit of `unitType` pays to step from `from` into the adjacent hex `to`,
  * or null if it cannot enter `to` (off the map, impassable, or too steep).
  *
- * A unit climbs at most `rules.elevation.maxClimbPerStep` levels in one step
- * (Nathan, issue #58): to reach level 2 from level 0 it must cross a level-1
- * hex first. Stepping down is not limited. Moving uphill adds
+ * A unit changes at most `rules.elevation.maxLevelChangePerStep` levels in one
+ * step, up or down (Nathan, issue #58): to go between level 0 and level 2 it
+ * must cross a level-1 hex. Moving uphill adds
  * `rules.elevation.uphillMoveCost` per step (the GDD's "+1 when moving uphill").
  */
 export function stepCost(map: GameMap, from: Hex, to: Hex, unitType: UnitType): number | null {
@@ -31,7 +31,7 @@ export function stepCost(map: GameMap, from: Hex, to: Hex, unitType: UnitType): 
   const costs: { default: number } & Partial<Record<UnitType, number>> = t.moveCost;
   const base = costs[unitType] ?? costs.default;
   const climb = target.elevation - source.elevation;
-  if (climb > rules.elevation.maxClimbPerStep) return null;
+  if (Math.abs(climb) > rules.elevation.maxLevelChangePerStep) return null;
   const uphill = climb > 0 ? rules.elevation.uphillMoveCost : 0;
   return base + uphill;
 }

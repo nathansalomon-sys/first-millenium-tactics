@@ -59,10 +59,30 @@ describe('stepCost (GDD: Board & terrain)', () => {
     expect(stepCost(cliff, at(0, 1), at(1, 1), 'cavalry')).toBeNull();
   });
 
-  it('stepping down is not limited: 2 to 0 costs the normal amount', () => {
-    const cliff = lane('......', '020000');
-    expect(stepCost(cliff, at(1, 1), at(2, 1), 'infantry')).toBe(1);
-    expect(stepCost(cliff, at(1, 1), at(0, 1), 'cavalry')).toBe(1);
+  it('stepping down is limited too: 2 to 1 costs the normal amount, 2 to 0 is impassable', () => {
+    const hill = lane('......', '021000');
+    expect(stepCost(hill, at(1, 1), at(2, 1), 'infantry')).toBe(1);
+    expect(stepCost(hill, at(1, 1), at(0, 1), 'infantry')).toBeNull();
+    expect(stepCost(hill, at(1, 1), at(0, 1), 'cavalry')).toBeNull();
+  });
+
+  it('golden: a unit on level 2 next to level 0 comes down through level 1', () => {
+    const file: MapFile = {
+      id: 'descend',
+      name: 'Descend',
+      width: 6,
+      height: 3,
+      budget: 1000,
+      terrain: ['......', '......', '......'],
+      elevation: ['000100', '000200', '000000'],
+      zones: ['A....B', 'A....B', 'A....B'],
+      defaultArmy: {
+        A: [{ type: 'infantry', size: 'medium', col: 0, row: 0, facing: 1 }],
+        B: [{ type: 'infantry', size: 'medium', col: 5, row: 0, facing: 1 }],
+      },
+    };
+    const path = findPath(loadMap(file), at(3, 1), at(1, 1), 'infantry')!;
+    expect(path.hexes[1]).toEqual(at(3, 0));
   });
 
   it('uphill into woods adds to the woods cost', () => {
