@@ -33,7 +33,10 @@ import {
   confirmOrders,
   handOverDone,
   playbackDone,
+  timeRanOut,
 } from './hotseat';
+import { type Clock, newClock, setPaused, startTurnTimer, tick } from './clock';
+import type { MatchResult } from '../engine/victory';
 import { sizes, units } from '../data';
 import { allPlaced } from '../engine/deploy';
 import {
@@ -119,7 +122,15 @@ export const PHASE_CHANGED = 'phase-changed';
 export const HANDOVER_DONE = 'handover-done';
 /** HUD → board: start the match again from the starting layout. */
 export const RESTART = 'restart';
+/** HUD → board: leave the match for the home screen (end screen). */
+export const GO_HOME = 'go-home';
+/** HUD → board: pause or resume the game and its timers. Payload: boolean (paused). */
+export const SET_PAUSED = 'set-paused';
+/** Board → HUD: the timers changed. Payload: Clock. */
+export const CLOCK_CHANGED = 'clock-changed';
 
+/** The longest gap between two frames the timers count, in milliseconds. */
+const MAX_FRAME_GAP_MS = 1000;
 /** How long one movement tick takes to play back, in milliseconds. */
 const TICK_MS = 260;
 /** Pause after the last tick before the hand-over screen. */
@@ -158,6 +169,10 @@ export interface PhaseStatus {
   readonly turn: number;
   /** True until both players have placed their units (deployment hand-overs too). */
   readonly deploying: boolean;
+  /** Once the match is over: who won and why. */
+  readonly result: MatchResult | null;
+  /** The match as it ended, for the end screen; null before then. */
+  readonly final: MatchState | null;
 }
 
 /** Where a unit is drawn during playback, when that differs from its state. */
@@ -220,7 +235,27 @@ export class BoardScene extends Phaser.Scene {
   /** The map and armies from the prep screen; kept so Restart replays the same setup. */
   private setup: MatchSetup | null = null;
 
+  /** The turn, player and match timers (GDD → Timers & win conditions). */
+  private clock: Clock = newClock();
+
   create(data?: Partial<MatchSetup>): void {
+    // Phaser reuses this object when the scene starts again (a new match from
+    // the home screen), so clear everything left from the last match (issue #7).
+    this.ghostLabels = [];
+    this.override = new Map();
+    this.down = new Map();
+    this.dragStart = null;
+    this.dragging = false;
+    this.gestureHadTwoFingers = false;
+    this.zoom = 1;
+    this.center = { x: 0, y: 0 };
+    this.atFit = true;
+    this.inset = { left: 0, bottom: BOTTOM_BAR_HEIGHT };
+    this.lastStatus = null;
+    this.deploy = null;
+    this.sight = null;
+    this.playbackAt = null;
+    this.lastFrame = null;
     // Started from the prep screen with a map and armies; otherwise the first
     // map with its default armies.
     this.setup =
@@ -254,6 +289,8 @@ export class BoardScene extends Phaser.Scene {
     this.game.events.on(BACK_TO_MENU, this.onBack, this);
     this.game.events.on(RESTART, this.startMatch, this);
     this.game.events.on(DEPLOY_ACTION, this.onDeployAction, this);
+    this.game.events.on(GO_HOME, this.onGoHome, this);
+    this.game.events.on(SET_PAUSED, this.onSetPaused, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.game.events.off(CLEAR_ORDER, this.onClearOrder, this);
@@ -263,6 +300,8 @@ export class BoardScene extends Phaser.Scene {
       this.game.events.off(BACK_TO_MENU, this.onBack, this);
       this.game.events.off(RESTART, this.startMatch, this);
       this.game.events.off(DEPLOY_ACTION, this.onDeployAction, this);
+      this.game.events.off(GO_HOME, this.onGoHome, this);
+      this.game.events.off(SET_PAUSED, this.onSetPaused, this);
     });
 
     this.scene.launch('hud', { mapName: this.map.name });
@@ -291,6 +330,9 @@ export class BoardScene extends Phaser.Scene {
   private startMatch(): void {
     this.tweens.killAll();
     this.time.removeAllEvents();
+    this.time.paused = false;
+    // The timers are on unless the page address says ?timers=off (for testing, like ?fog=off).
+    this.clock = newClock(new URLSearchParams(window.location.search).get('timers') !== 'off');
     // The engine stays deterministic: the seed is picked once here and stored in the state.
     const seed = Math.floor(Math.random() * 0x7fffffff);
     // Fog of war is on unless the page address says ?fog=off (for testing, Nathan 2026-12-10).
@@ -338,6 +380,8 @@ export class BoardScene extends Phaser.Scene {
     this.updateSight(this.shown);
     this.redraw();
     this.game.events.emit(HEX_SELECTED, null);
+    // Each player gets a fresh 1:30 to give their orders.
+    if (phase.kind === 'planning') this.clock = startTurnTimer(this.clock);
     const status: PhaseStatus = {
       phase: phase.kind,
       player:
@@ -348,10 +392,13 @@ export class BoardScene extends Phaser.Scene {
             : null,
       turn: phase.kind === 'playback' ? phase.from.turn : this.match.turn,
       deploying: this.loop.toDeploy.length > 0,
+      result: phase.kind === 'ended' ? phase.result : null,
+      final: phase.kind === 'ended' ? this.match : null,
     };
     // Deferred so the HUD scene has finished creating on the first call.
     this.time.delayedCall(0, () => {
       this.game.events.emit(PHASE_CHANGED, status);
+      this.game.events.emit(CLOCK_CHANGED, this.clock);
       this.emitPlan();
       if (this.deploy !== null) this.emitDeploy();
     });
@@ -439,10 +486,57 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private onConfirm(): void {
-    if (!this.planning) return;
+    if (!this.planning || this.clock.paused) return;
     this.plan = confirm(this.plan);
     this.loop = confirmOrders(this.loop, Object.values(this.plan.orders));
     this.enterPhase();
+  }
+
+  // -------------------------------------------------------------------------
+  // Timers and pause (GDD → Timers & win conditions; pause: Nathan, 2026-12-13)
+  // -------------------------------------------------------------------------
+
+  /** Wall-clock time of the last frame, in milliseconds. */
+  private lastFrame: number | null = null;
+
+  /**
+   * Phaser calls this every frame. The timers follow the wall clock rather
+   * than Phaser's smoothed frame time, which runs slow when frames are slow.
+   * A gap of more than a second (the tab was hidden, the phone slept) counts
+   * as one second, so leaving the game doesn't burn a player's time.
+   */
+  override update(): void {
+    if (this.loop === undefined) return;
+    const now = performance.now();
+    const delta = this.lastFrame === null ? 0 : Math.min(MAX_FRAME_GAP_MS, now - this.lastFrame);
+    this.lastFrame = now;
+    const before = this.clock;
+    const { clock, expired } = tick(this.clock, this.loop.phase, delta);
+    this.clock = clock;
+    if (expired.matchUp) this.loop = timeRanOut(this.loop, 'match');
+    if (expired.playerUp !== null) this.loop = timeRanOut(this.loop, expired.playerUp);
+    if (clock !== before) this.game.events.emit(CLOCK_CHANGED, clock);
+    // Out of time: the orders given so far are sent; units without a new
+    // order repeat their last one (GDD).
+    if (expired.ordersDue && this.planning) this.onConfirm();
+  }
+
+  private onSetPaused(paused: boolean): void {
+    if (this.loop === undefined || this.loop.phase.kind === 'ended') return;
+    this.clock = setPaused(this.clock, paused);
+    // Pause the game too: a replay stops where it is.
+    this.time.paused = paused;
+    if (paused) this.tweens.pauseAll();
+    else this.tweens.resumeAll();
+    this.game.events.emit(CLOCK_CHANGED, this.clock);
+  }
+
+  /** From the end screen: back to the title, leaving nothing of this match behind. */
+  private onGoHome(): void {
+    this.tweens.killAll();
+    this.time.removeAllEvents();
+    this.scene.stop('hud');
+    this.scene.start('home');
   }
 
   private onAction(action: Action): void {
@@ -1116,6 +1210,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private onDown(pointer: Phaser.Input.Pointer): void {
+    if (this.clock.paused) return;
     const p = this.screenPoint(pointer);
     if (p.y < 0) return; // Touches on the HUD bar are not board gestures.
     // Touches on a HUD button belong to the button, not the board.
