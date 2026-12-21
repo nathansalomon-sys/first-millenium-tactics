@@ -37,7 +37,7 @@ import {
 } from './hotseat';
 import { type Clock, newClock, setPaused, startTurnTimer, tick } from './clock';
 import type { MatchResult } from '../engine/victory';
-import { sizes, units } from '../data';
+import { GENERAL_IDS, sizes, units } from '../data';
 import { allPlaced } from '../engine/deploy';
 import {
   type Deploy,
@@ -109,6 +109,9 @@ const MAX_HEX_ON_SCREEN = px(50);
 /** A finger must move this far before a touch counts as a drag. */
 const DRAG_THRESHOLD = px(8);
 
+/** How long the "thinking" note shows before the AI plans, so it is drawn first. */
+const AI_THINKING_DELAY_MS = 60;
+
 export const HEX_SELECTED = 'hex-selected';
 /** Board → HUD: the plan changed. Payload: PlanStatus. */
 export const PLAN_CHANGED = 'plan-changed';
@@ -146,6 +149,8 @@ export const BACK_TO_MENU = 'back-to-menu';
 export const DEPLOY_CHANGED = 'deploy-changed';
 /** HUD → board: a deployment button was tapped. Payload: DeployAction. */
 export const DEPLOY_ACTION = 'deploy-action';
+/** Board → HUD: the AI is planning its turn (issue #51). Payload: the AI's side. */
+export const AI_THINKING = 'ai-thinking';
 
 export interface DeployStatus {
   /** Units still to place, by army index. */
@@ -256,10 +261,13 @@ export class BoardScene extends Phaser.Scene {
     this.sight = null;
     this.playbackAt = null;
     this.lastFrame = null;
+    this.thinking = false;
     // Started from the prep screen with a map and armies; otherwise the first
     // map with its default armies.
     this.setup =
-      data?.mapId === undefined ? null : { mapId: data.mapId, armies: data.armies ?? {} };
+      data?.mapId === undefined
+        ? null
+        : { mapId: data.mapId, armies: data.armies ?? {}, ai: data.ai ?? null };
     this.map = this.setup === null ? MAPS[0]! : mapById(this.setup.mapId);
     const px = boardPixelSize(this.map.width, this.map.height, HEX_SIZE);
     this.board = { width: px.x, height: px.y };
@@ -335,10 +343,30 @@ export class BoardScene extends Phaser.Scene {
     this.clock = newClock(new URLSearchParams(window.location.search).get('timers') !== 'off');
     // The engine stays deterministic: the seed is picked once here and stored in the state.
     const seed = Math.floor(Math.random() * 0x7fffffff);
+    // Against the AI, every match (Restart and Play again too) draws its
+    // general afresh, so a rematch doesn't face the same hidden general.
+    const ai = this.setup?.ai ?? null;
+    if (this.setup !== null && ai !== null) {
+      const army = this.setup.armies[ai];
+      const general = GENERAL_IDS[Math.floor(Math.random() * GENERAL_IDS.length)]!;
+      if (army !== undefined)
+        this.setup = {
+          ...this.setup,
+          armies: { ...this.setup.armies, [ai]: { ...army, general } },
+        };
+    }
     // Fog of war is on unless the page address says ?fog=off (for testing, Nathan 2026-12-10).
     const fog = new URLSearchParams(window.location.search).get('fog') !== 'off';
     // From the prep screen, each player places their units by hand first (issue #8).
-    this.loop = freshMatch(this.map, seed, fog, this.setup?.armies, this.setup !== null);
+    // Against the AI, it plays its side from its own view (issue #51).
+    this.loop = freshMatch(
+      this.map,
+      seed,
+      fog,
+      this.setup?.armies,
+      this.setup !== null,
+      this.setup?.ai ?? null,
+    );
     this.enterPhase();
   }
 
@@ -485,11 +513,26 @@ export class BoardScene extends Phaser.Scene {
     return this.loop.phase.kind === 'planning';
   }
 
+  /** True while the AI works out its orders after the person confirmed. */
+  private thinking = false;
+
   private onConfirm(): void {
-    if (!this.planning || this.clock.paused) return;
+    if (!this.planning || this.clock.paused || this.thinking) return;
     this.plan = confirm(this.plan);
-    this.loop = confirmOrders(this.loop, Object.values(this.plan.orders));
-    this.enterPhase();
+    const orders = Object.values(this.plan.orders);
+    if (this.loop.ai === null) {
+      this.loop = confirmOrders(this.loop, orders);
+      this.enterPhase();
+      return;
+    }
+    // The AI takes a moment to plan: say so, and let the screen draw it first.
+    this.thinking = true;
+    this.game.events.emit(AI_THINKING, this.loop.ai);
+    this.time.delayedCall(AI_THINKING_DELAY_MS, () => {
+      this.thinking = false;
+      this.loop = confirmOrders(this.loop, orders);
+      this.enterPhase();
+    });
   }
 
   // -------------------------------------------------------------------------

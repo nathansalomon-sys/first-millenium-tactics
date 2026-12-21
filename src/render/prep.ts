@@ -24,12 +24,18 @@ export interface Prep {
   readonly selected: number | null;
   readonly pickType: UnitType;
   readonly pickSize: UnitSize;
+  /**
+   * Against the AI (issue #51): the side it plays and the general it brings.
+   * It takes the map's default army, so only the person builds one.
+   */
+  readonly ai: { readonly player: PlayerId; readonly general: GeneralId } | null;
 }
 
 const EMPTY: Army = { units: [], general: null };
 
-export function newPrep(): Prep {
+export function newPrep(ai: Prep['ai'] = null): Prep {
   return {
+    ai,
     step: { kind: 'map' },
     map: null,
     armies: {},
@@ -114,8 +120,14 @@ export function confirmProblems(prep: Prep): string[] {
 export function confirmArmy(prep: Prep): Prep {
   if (prep.step.kind !== 'build' || confirmProblems(prep).length > 0) return prep;
   const player = prep.step.player;
-  const armies = { ...prep.armies, [player]: prep.draft };
-  const step: PrepStep = player === 'A' ? { kind: 'handover', to: 'B' } : { kind: 'done' };
+  let armies: Prep['armies'] = { ...prep.armies, [player]: prep.draft };
+  let step: PrepStep = player === 'A' ? { kind: 'handover', to: 'B' } : { kind: 'done' };
+  if (prep.ai !== null && prep.map !== null) {
+    // The AI brings the map's default army and its general; nothing to hand over.
+    const aiArmy = { units: defaultArmy(prep.map, prep.ai.player).units, general: prep.ai.general };
+    armies = { ...armies, [prep.ai.player]: aiArmy };
+    step = { kind: 'done' };
+  }
   return {
     ...prep,
     armies,

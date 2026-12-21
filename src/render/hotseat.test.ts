@@ -3,7 +3,14 @@ import type { Facing } from '../engine/facing';
 import { type Hex, offsetToAxial } from '../engine/hex';
 import { type MapFile, loadMap } from '../engine/map';
 import { type MatchState, createUnit } from '../engine/unit';
-import { confirmOrders, handOverDone, newLoop, playbackDone, timeRanOut } from './hotseat';
+import {
+  confirmDeployment,
+  confirmOrders,
+  handOverDone,
+  newLoop,
+  playbackDone,
+  timeRanOut,
+} from './hotseat';
 import type { Order } from '../engine/orders';
 
 const at = (col: number, row: number): Hex => offsetToAxial({ col, row });
@@ -144,5 +151,45 @@ describe('the end of the match (GDD: Timers & win conditions)', () => {
   it('a timer running out twice changes nothing', () => {
     const once = timeRanOut(timeRanOut(newLoop(start), 'A'), 'match');
     expect(timeRanOut(timeRanOut(once, 'A'), 'match')).toBe(once);
+  });
+});
+
+describe('against the AI (issue #51)', () => {
+  it('the person plans first; there is no hand-over', () => {
+    expect(newLoop(start, false, 'B').phase).toEqual({ kind: 'planning', player: 'A' });
+  });
+
+  it('with deployment, only the person places units, then plans turn 1 at once', () => {
+    let loop = newLoop(start, true, 'B');
+    expect(loop.phase).toEqual({ kind: 'deploy', player: 'A' });
+    expect(loop.toDeploy).toEqual(['A']);
+    loop = confirmDeployment(loop, [{ position: at(2, 6), facing: N }]);
+    expect(loop.phase).toEqual({ kind: 'planning', player: 'A' });
+  });
+
+  it('confirming resolves the turn with the AI orders and the person watches it', () => {
+    let loop = newLoop(start, false, 'B');
+    loop = confirmOrders(loop, [moveA]);
+    expect(loop.match.turn).toBe(2);
+    expect(loop.phase.kind).toBe('playback');
+    expect(loop.match.units.find((u) => u.id === 'A1')!.position).toEqual(at(2, 5));
+    loop = playbackDone(loop);
+    expect(loop.phase).toEqual({ kind: 'planning', player: 'A' });
+  });
+
+  it('with fog on, the person watches the turn from their own view', () => {
+    let loop = newLoop({ ...start, fog: true }, false, 'B');
+    loop = confirmOrders(loop, [moveA]);
+    expect(loop.phase).toMatchObject({ kind: 'playback', viewer: 'A' });
+    expect(playbackDone(loop).phase).toEqual({ kind: 'planning', player: 'A' });
+  });
+
+  it('the match still ends with the end screen', () => {
+    // Red has no units left after this turn: Blue wins.
+    const gone: MatchState = { ...start, units: [a1, { ...b1, status: 'fled' }] };
+    let loop = newLoop(gone, false, 'B');
+    loop = confirmOrders(loop, []);
+    expect(loop.result).toEqual({ winner: 'A', reason: 'decisive' });
+    expect(playbackDone(loop).phase.kind).toBe('ended');
   });
 });

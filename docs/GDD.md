@@ -290,7 +290,7 @@ Decided 2026-11-14.
 Decided 2026-11-14. This closes the open question "MVP opponent: hotseat, online 1v1, or a basic AI?".
 
 1. **Pass-and-play on one device** comes first. Each player enters orders in turn with the other's orders hidden, then the turn resolves. It needs no AI and no server, and it is enough to playtest the rules.
-2. **AI opponent** is the MVP's single-player mode. Chess-style search does not carry over directly, because turns are simultaneous and every unit moves each turn, so the number of combinations explodes. The planned approach is a scoring AI: each unit rates its possible orders (threat, target value, terrain, support from neighbors) under a simple army-level plan. Because the engine is deterministic, the AI can later simulate a few turns ahead, and AI-vs-AI matches can be run in bulk to check balance.
+2. **AI opponent** is the MVP's single-player mode (built in M9, `docs/AI.md`: the person plays Blue, the AI plays Red with the map's default army). Chess-style search does not carry over directly, because turns are simultaneous and every unit moves each turn, so the number of combinations explodes. The planned approach is a scoring AI: each unit rates its possible orders (threat, target value, terrain, support from neighbors) under a simple army-level plan. Because the engine is deterministic, the AI can later simulate a few turns ahead, and AI-vs-AI matches can be run in bulk to check balance.
 3. **Online 1v1** comes after the MVP. Hidden simultaneous orders need a server that resolves each turn, so no client can peek at the other's orders. The rules engine must not need changes for this.
 
 ## Implementation notes for Claude Code

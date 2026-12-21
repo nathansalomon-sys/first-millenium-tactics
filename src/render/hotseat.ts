@@ -10,7 +10,12 @@
  * With fog of war on, nobody watches a shared replay, since it would show
  * hidden enemies. Instead each player, right after taking the device, watches
  * the last turn from their own view and then plans (Nathan, 2026-12-11).
+ *
+ * Against the AI (issue #51) there is nobody to hand the device to: the person
+ * deploys and plans, the AI gives its orders from its own view the moment they
+ * confirm (src/ai/plan.ts), and they watch the turn from their own view.
  */
+import { aiOrders } from '../ai/plan';
 import { type Slots, applyDeployment } from '../engine/deploy';
 import type { PlayerId } from '../engine/map';
 import type { Order } from '../engine/orders';
@@ -56,6 +61,13 @@ export interface Loop {
   readonly timeUp: TimeUp;
   /** Set once the last turn has resolved with a result; the end screen follows its replay. */
   readonly result: MatchResult | null;
+  /** The side the AI plays, or null in pass-and-play. */
+  readonly ai: PlayerId | null;
+}
+
+/** The side the person plays against the AI. */
+function humanOf(ai: PlayerId): PlayerId {
+  return ai === 'A' ? 'B' : 'A';
 }
 
 /**
@@ -63,7 +75,21 @@ export interface Loop {
  * units and hands over; Red places theirs and hands back to Blue for turn 1; without it, turn 1 starts at once
  * from the starting layout.
  */
-export function newLoop(match: MatchState, deploy = false): Loop {
+export function newLoop(match: MatchState, deploy = false, ai: PlayerId | null = null): Loop {
+  if (ai !== null) {
+    // Against the AI: the person deploys (the AI's army is auto-deployed) and plans.
+    const human = humanOf(ai);
+    return {
+      match,
+      phase: deploy ? { kind: 'deploy', player: human } : { kind: 'planning', player: human },
+      ordersA: null,
+      lastTurn: null,
+      toDeploy: deploy ? [human] : [],
+      timeUp: NO_TIME_UP,
+      result: null,
+      ai,
+    };
+  }
   return {
     match,
     // Red built their army last, so the device goes back to Blue first.
@@ -73,6 +99,7 @@ export function newLoop(match: MatchState, deploy = false): Loop {
     toDeploy: deploy ? ['A', 'B'] : [],
     timeUp: NO_TIME_UP,
     result: null,
+    ai: null,
   };
 }
 
@@ -93,6 +120,7 @@ export function confirmDeployment(loop: Loop, slots: Slots): Loop {
   const player = loop.phase.player;
   const match = applyDeployment(loop.match, player, slots);
   const toDeploy = loop.toDeploy.filter((p) => p !== player);
+  if (loop.ai !== null) return { ...loop, match, toDeploy, phase: { kind: 'planning', player } };
   const next: PlayerId = toDeploy[0] ?? 'A';
   return { ...loop, match, toDeploy, phase: { kind: 'handover', to: next } };
 }
@@ -100,6 +128,7 @@ export function confirmDeployment(loop: Loop, slots: Slots): Loop {
 /** The planning player confirms their orders. */
 export function confirmOrders(loop: Loop, orders: readonly Order[]): Loop {
   if (loop.phase.kind !== 'planning') return loop;
+  if (loop.ai !== null) return againstAi(loop, loop.ai, orders);
   if (loop.phase.player === 'A') {
     return { ...loop, phase: { kind: 'handover', to: 'B' }, ordersA: orders };
   }
@@ -120,6 +149,29 @@ export function confirmOrders(loop: Loop, orders: readonly Order[]): Loop {
     ...base,
     phase: { kind: 'playback', from: loop.match, events, viewer: null },
     lastTurn: null,
+  };
+}
+
+/**
+ * The person confirmed: the AI gives its orders from its own view of the same
+ * state, the turn resolves, and the person watches it from their own view (or,
+ * once the match is over, with fog lifted).
+ */
+function againstAi(loop: Loop, ai: PlayerId, orders: readonly Order[]): Loop {
+  const human = humanOf(ai);
+  const theirs = aiOrders(loop.match, ai);
+  const [ordersA, ordersB] = human === 'A' ? [orders, theirs] : [theirs, orders];
+  const { state, events } = resolveTurn(loop.match, ordersA, ordersB);
+  const result = matchResult(state, loop.timeUp);
+  const viewer = fogOn(loop.match) && result === null ? human : null;
+  return {
+    ...loop,
+    match: state,
+    ordersA: null,
+    toDeploy: [],
+    result,
+    lastTurn: null,
+    phase: { kind: 'playback', from: loop.match, events, viewer },
   };
 }
 
@@ -149,5 +201,6 @@ export function playbackDone(loop: Loop): Loop {
   if (loop.result !== null) return { ...loop, phase: { kind: 'ended', result: loop.result } };
   const viewer = loop.phase.viewer;
   if (viewer !== null) return { ...loop, phase: { kind: 'planning', player: viewer } };
+  if (loop.ai !== null) return { ...loop, phase: { kind: 'planning', player: humanOf(loop.ai) } };
   return { ...loop, phase: { kind: 'handover', to: 'A' } };
 }

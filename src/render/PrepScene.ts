@@ -52,6 +52,14 @@ const DISABLED = '#2a2f29';
 export interface MatchSetup {
   readonly mapId: string;
   readonly armies: Prep['armies'];
+  /** The side the AI plays, or null (or missing) in pass-and-play. */
+  readonly ai?: PlayerId | null;
+}
+
+/** How the home screen opens the prep screen. */
+export interface PrepOptions {
+  /** True for a match against the AI (issue #51): the AI plays Red. */
+  readonly vsAi?: boolean;
 }
 
 export class PrepScene extends Phaser.Scene {
@@ -62,8 +70,11 @@ export class PrepScene extends Phaser.Scene {
     super('prep');
   }
 
-  create(): void {
-    this.prep = newPrep();
+  create(data?: PrepOptions): void {
+    // Against the AI, Red brings the map's default army and a general drawn at
+    // random; the person never sees which until the match is over.
+    const general = GENERAL_IDS[Math.floor(Math.random() * GENERAL_IDS.length)]!;
+    this.prep = newPrep(data?.vsAi === true ? { player: 'B', general } : null);
     this.view = this.add.container(0, 0);
     this.draw();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.draw, this);
@@ -75,7 +86,11 @@ export class PrepScene extends Phaser.Scene {
   private update_(next: Prep): void {
     this.prep = next;
     if (next.step.kind === 'done') {
-      const setup: MatchSetup = { mapId: next.map!.id, armies: next.armies };
+      const setup: MatchSetup = {
+        mapId: next.map!.id,
+        armies: next.armies,
+        ai: next.ai?.player ?? null,
+      };
       this.scene.start('board', setup);
       return;
     }

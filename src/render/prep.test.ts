@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { defaultArmy } from '../engine/army';
 import { MAPS } from './maps';
 import {
   addUnit,
@@ -66,6 +67,14 @@ describe('prep screen (issue #7)', () => {
       units: [{ type: 'infantry', size: 'medium' }],
       general: 'bulwark',
     });
+  });
+
+  it('against the AI, Blue confirms and the prep is done: Red gets the default army and its general', () => {
+    const ai = { player: 'B' as const, general: 'marksman' as const };
+    const p = confirmArmy(pickGeneral(useDefaultArmy(chooseMap(newPrep(ai), map)), 'vanguard'));
+    expect(p.step).toEqual({ kind: 'done' });
+    expect(p.armies.A!.general).toBe('vanguard');
+    expect(p.armies.B).toEqual({ units: defaultArmy(map, 'B').units, general: 'marksman' });
   });
 
   it('Confirm does nothing while the army has problems', () => {
