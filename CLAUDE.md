@@ -45,6 +45,7 @@ npm run ai:batch    # AI-vs-AI matches with a balance report (docs/AI.md)
 7. **No new dependencies without asking.** The stack is in `docs/TECH_STACK.md`.
 8. **Stay inside the ticket.** Note anything else you spot as a follow-up issue instead of fixing it in passing. MVP scope is in the GDD; the post-MVP backlog is out of bounds unless a ticket says otherwise.
 9. **Check what is visible.** For UI work, run the game and look at it at phone size (about 390 × 844 and 844 × 390) as well as desktop. The board must stay readable on a phone.
+10. **Systematize, never patch** (Nathan, 2026-12-21). Never fix one case: write the general rule, driven by data, that also covers future maps, units and content. No special cases for one map, unit, general or situation, and no hard-coded ids, coordinates or counts. If the general rule would change a game rule, ask first (rule 4).
 
 ## Things to know
 
