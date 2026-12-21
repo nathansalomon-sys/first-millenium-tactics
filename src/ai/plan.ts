@@ -29,7 +29,7 @@ import {
   volleyDamage,
 } from '../engine/damage';
 import { type Facing, FACINGS, arcOf, turnCost, turnSteps } from '../engine/facing';
-import { type Hex, hexDistance, hexKey, hexRound, neighbors } from '../engine/hex';
+import { type Hex, hexDistance, hexKey, neighbors } from '../engine/hex';
 import { type PlayerId, allHexes, cellAt, deploymentZone, isPassable } from '../engine/map';
 import { stepCost } from '../engine/movement';
 import { type Order, orderProblem } from '../engine/orders';
@@ -42,6 +42,7 @@ import {
   mpThisTurn,
   pursuitPath,
 } from '../engine/range';
+import { homeEdge } from '../engine/rout';
 import { volleyProblem } from '../engine/sight';
 import { type MatchState, type Unit, isOnBoard, mpOf } from '../engine/unit';
 import { viewFor } from '../engine/vision';
@@ -123,25 +124,41 @@ function armyPlan(view: MatchState, player: PlayerId): Plan {
   // seen, else their deployment zone.
   const seen = steadyEnemies.map((u) => u.position);
   const remembered = (view.lastSeen?.[player] ?? [])
-    .filter((s) => !s.routing)
+    .filter((s) => !enemies.some((e) => e.id === s.unitId))
     .map((s) => s.position);
   const targets =
     seen.length > 0 ? seen : remembered.length > 0 ? remembered : deploymentZone(view.map, other);
-  const centre = nearestPassable(view, centroid(targets));
+  // Mop-up: with a big edge in numbers, the army stops keeping a line and
+  // every unit hunts the nearest enemy, closing in from all sides.
+  const ownSteady = view.units.filter((u) => u.owner === player && u.status === 'steady').length;
+  const hunting =
+    seen.length > 0 &&
+    seen.length <= w.huntAtMostEnemies &&
+    ownSteady >= w.huntOutnumberRatio * seen.length;
+  const centre = hunting ? [...seen] : centreHexes(view, targets);
 
-  // Cavalry heads for the hexes beside and behind enemies it can see.
+  // Cavalry heads for the hexes beside and behind enemies it can see. With
+  // none in sight it sweeps for the rest: routers it can see, then each
+  // last-known marker, then the enemy's home edge, where routers flee and rally.
   const flankHexes = steadyEnemies.flatMap((e) =>
     neighbors(e.position).filter(
       (h) => arcOf(e.position, e.facing, h) !== 'front' && cellAt(view.map, h) !== null,
     ),
   );
+  const routers = enemies.filter((e) => e.status === 'routing').map((e) => e.position);
+  const sweep =
+    flankHexes.length > 0
+      ? flankHexes
+      : routers.length > 0 || remembered.length > 0
+        ? [...routers, ...remembered]
+        : homeEdge(view.map, other);
 
   const fields = new Map<string, Map<string, number>>();
   const field = (type: UnitType, flank: boolean): Map<string, number> => {
     const key = `${type}|${flank}`;
     let f = fields.get(key);
     if (f === undefined) {
-      f = costField(view, flank && flankHexes.length > 0 ? flankHexes : [centre], type);
+      f = costField(view, flank ? sweep : centre, type);
       fields.set(key, f);
     }
     return f;
@@ -155,28 +172,27 @@ function armyPlan(view: MatchState, player: PlayerId): Plan {
     .filter((u) => u.type === 'infantry')
     .map((u) => Math.max(0, distance(u, u.position) - mpOf(u)))
     .sort((a, b) => a - b);
-  const line = infantry.length === 0 ? null : infantry[Math.floor(infantry.length / 2)]!;
+  const line = hunting || infantry.length === 0 ? null : infantry[Math.floor(infantry.length / 2)]!;
   return { player, enemies, distance, line, ends: new Map() };
 }
 
-function centroid(hexes: readonly Hex[]): Hex {
+/**
+ * The passable hexes nearest the middle of `hexes`. The middle usually falls
+ * between hexes; rounding it to one would pull the army to one side, and to a
+ * different side for an army heading north than for one heading south, so
+ * every hex about as near as the nearest is kept.
+ */
+function centreHexes(view: MatchState, hexes: readonly Hex[]): Hex[] {
   const q = hexes.reduce((s, h) => s + h.q, 0) / hexes.length;
   const r = hexes.reduce((s, h) => s + h.r, 0) / hexes.length;
-  return hexRound(q, r);
-}
-
-function nearestPassable(view: MatchState, h: Hex): Hex {
-  let best: Hex | null = null;
-  let bestD = Infinity;
-  for (const c of allHexes(view.map)) {
-    if (!isPassable(view.map, c)) continue;
-    const d = hexDistance(c, h);
-    if (d < bestD) {
-      best = c;
-      bestD = d;
-    }
-  }
-  return best ?? h;
+  const distance = (h: Hex): number => {
+    const dq = h.q - q;
+    const dr = h.r - r;
+    return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
+  };
+  const passable = allHexes(view.map).filter((h) => isPassable(view.map, h));
+  const nearest = Math.min(...passable.map(distance));
+  return passable.filter((h) => distance(h) <= nearest + 0.5 + 1e-9);
 }
 
 /** MP from every hex to the nearest of `goals` for a unit of `type`, ignoring units. */
@@ -327,9 +343,32 @@ function bestCandidate(
   // Always legal: Hold in place.
   if (candidates.length === 0)
     return { order: { kind: 'hold', unitId: unit.id }, end: unit.position, score: 0 };
+  // Equal scores are common on open ground. Picking the first one listed would
+  // favour some directions (an army moving north and one moving south list
+  // their moves in a different order), so ties go to a hash of the match seed,
+  // the unit and the order: deterministic, but with no preferred direction.
+  const tieKey = (c: Candidate) => tieBreak(view.rng, unit.id, JSON.stringify(c.order));
   let best = candidates[0]!;
-  for (const c of candidates) if (c.score > best.score + 1e-9) best = c;
+  let bestKey = tieKey(best);
+  for (const c of candidates) {
+    if (c.score < best.score - TIE) continue;
+    const key = tieKey(c);
+    if (c.score > best.score + TIE || key < bestKey) {
+      best = c;
+      bestKey = key;
+    }
+  }
   return best;
+}
+
+/** Scores closer than this count as equal. */
+const TIE = 1e-6;
+
+/** A 32-bit FNV-1a hash of the seed and the text: an unbiased, repeatable tie-breaker. */
+function tieBreak(seed: number, unitId: string, text: string): number {
+  let h = (0x811c9dc5 ^ seed) >>> 0;
+  for (const ch of `${unitId}|${text}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return h;
 }
 
 function isHolding(taken: ReadonlyMap<string, string>, h: Hex): boolean {

@@ -3,11 +3,14 @@
  *   npm run ai:batch                     20 matches per map
  *   AI_GAMES=100 AI_SEED=1 npm run ai:batch
  *   AI_FOG=off AI_MAX_TURNS=60 npm run ai:batch
+ *   AI_FAIRNESS=1 npm run ai:batch        also plays the open, mirrored fairness board
  * It runs through Vitest so it can load the game's TypeScript and data files
  * with no extra tools.
  */
 import { it } from 'vitest';
-import { playAiMatch, formatSummary, summarize } from '../src/ai/batch';
+import { fairnessMap, playAiMatch, formatSummary, summarize } from '../src/ai/batch';
+import type { MapFile } from '../src/engine/map';
+import riverCrossing from '../src/data/maps/river-crossing.json';
 import { MAPS } from '../src/render/maps';
 
 const games = Number(process.env.AI_GAMES ?? 20);
@@ -16,7 +19,8 @@ const fog = process.env.AI_FOG !== 'off';
 const maxTurns = Number(process.env.AI_MAX_TURNS ?? 40);
 
 it('plays AI-vs-AI matches', () => {
-  for (const map of MAPS) {
+  const maps = process.env.AI_FAIRNESS ? [...MAPS, fairnessMap(riverCrossing as MapFile)] : MAPS;
+  for (const map of maps) {
     const matches = [];
     for (let i = 0; i < games; i++) {
       matches.push(playAiMatch(map, firstSeed + i, { fog, maxTurns }));
