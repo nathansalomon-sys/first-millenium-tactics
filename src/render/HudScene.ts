@@ -20,6 +20,7 @@ import {
   HEADER_HEIGHT,
   HEX_SELECTED,
   PHASE_CHANGED,
+  AI_THINKING,
   PLAN_CHANGED,
   type PhaseStatus,
   type PlanStatus,
@@ -285,6 +286,7 @@ export class HudScene extends Phaser.Scene {
     this.game.events.on(HEX_SELECTED, this.show, this);
     this.game.events.on(PLAN_CHANGED, this.onPlan, this);
     this.game.events.on(PHASE_CHANGED, this.onPhase, this);
+    this.game.events.on(AI_THINKING, this.onAiThinking, this);
     this.game.events.on(DEPLOY_CHANGED, this.onDeploy, this);
     this.game.events.on(CLOCK_CHANGED, this.onClock, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -294,6 +296,7 @@ export class HudScene extends Phaser.Scene {
       this.game.events.off(HEX_SELECTED, this.show, this);
       this.game.events.off(PLAN_CHANGED, this.onPlan, this);
       this.game.events.off(PHASE_CHANGED, this.onPhase, this);
+      this.game.events.off(AI_THINKING, this.onAiThinking, this);
     });
   }
 
@@ -375,6 +378,14 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(1, 1)
       .setInteractive({ useHandCursor: true })
       .on(Phaser.Input.Events.POINTER_UP, onTap);
+  }
+
+  /** After the person confirms against the AI, until the turn plays out. */
+  private onAiThinking(ai: PlayerId): void {
+    const turn = this.phase === null ? '' : `Turn ${this.phase.turn} · `;
+    this.turnText.setText(`${turn}${OWNER_STYLE[ai].label} is thinking…`).setColor(PLAYER_TEXT[ai]);
+    this.confirmButton.setVisible(false);
+    this.clearButton.setVisible(false);
   }
 
   private onPhase(phase: PhaseStatus): void {
