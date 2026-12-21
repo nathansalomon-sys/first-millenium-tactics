@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "FMT — a 1v1 hex tactics game about first-millennium warfare (working title).",
+  "description": "FMT \u2014 a 1v1 hex tactics game about first-millennium warfare (working title).",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run test && npm run format:check"
+    "check": "npm run typecheck && npm run test && npm run format:check",
+    "ai:batch": "vitest run --config scripts/ai-batch.config.ts"
   },
   "engines": {
     "node": ">=20"
