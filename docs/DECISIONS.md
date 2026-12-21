@@ -21,6 +21,11 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 | Size names       | `small`, `medium`, `large` in `src/data/sizes.json` | The GDD's MVP scope says "light, medium, heavy"; its tables say Small, Medium, Large. |
 | Data file shapes | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                            |
 
+## 2026-12-21
+
+- **Scoring AI** (milestone M9, issue #50; engineering choices to confirm, details in `docs/AI.md`). The AI plans from its own side's fogged view and its own last-known markers only, never the other side's. It plays the map's default army for AI-vs-AI runs. Its weights are tuning, not rules, and live in `src/data/ai.json`. No look-ahead yet. In AI-vs-AI runs there are no clocks: a match still going after 40 turns is decided as if the 25:00 match timer had run out.
+- **AI-vs-AI finding for the designer:** the first runs gave Blue 60% on River Crossing. The designer's review traced it to the AI: whoever started at the bottom won about 85%, even on an empty mirrored board, because equal-scored moves were picked in a direction-dependent order. Fixed (ties go to a seeded hash; see `docs/AI.md`): the fairness board is now 48% / 53%. River Crossing still gives Blue 65%, which now points at the map.
+
 ## 2026-12-13
 
 - **Decisive victory needs the enemy off the field** (Nathan, PR 49 review). The match goes on while both colours have units on the field, routing ones included; a side wins once only its units are left. Both armies destroyed or fled in the same turn is a draw. Before, an army whose units were all routing lost.

@@ -3,6 +3,7 @@
  * code, so tuning after a playtest is a data change. src/data/data.test.ts pins
  * the values the GDD states explicitly.
  */
+import ai from './ai.json';
 import generals from './generals.json';
 import rules from './rules.json';
 import sizes from './sizes.json';
@@ -17,7 +18,8 @@ export type GeneralId = keyof typeof generals;
 export const UNIT_TYPES = Object.keys(units) as UnitType[];
 export const UNIT_SIZES = Object.keys(sizes) as UnitSize[];
 
-export { generals, rules, sizes, terrain, units };
+/** Weights of the scoring AI (docs/AI.md): how the AI plays, not game rules. */
+export { ai, generals, rules, sizes, terrain, units };
 
 /** A general's passive buffs, with every buff it lacks set to "no effect". */
 export interface GeneralBuffs {

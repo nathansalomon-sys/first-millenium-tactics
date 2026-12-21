@@ -14,6 +14,7 @@ The owner designs the game, writes the tickets and reviews every pull request. H
 | `docs/BACKLOG.md`                        | Development priority order (milestones) and rules gaps. Tickets live in GitHub issues. |
 | `docs/TECH_STACK.md`                     | The tools, why they were chosen, and the route to the app stores.                      |
 | `docs/DECISIONS.md`                      | Dated log of decisions, including provisional ones still to confirm.                   |
+| `docs/AI.md`                             | How the scoring AI plans its orders, and the AI-vs-AI balance runner.                  |
 | `studio/README.md`                       | How the AI studio works; role charters live in `studio/roles/`.                        |
 | `docs/research/competitive-landscape.md` | Takeaways from competitor research. Background, not requirements.                      |
 
@@ -30,6 +31,7 @@ npm run typecheck   # TypeScript check
 npm run format      # format every file with Prettier
 npm run check       # typecheck + tests + format check — run before every commit
 npm run build       # production build into dist/
+npm run ai:batch    # AI-vs-AI matches with a balance report (docs/AI.md)
 ```
 
 ## Rules that always apply

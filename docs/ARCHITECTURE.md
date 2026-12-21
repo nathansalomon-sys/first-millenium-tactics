@@ -171,5 +171,5 @@ Tests run in Node with no browser. For visual work, run `npm run dev` and look a
 
 ## Later: AI and online play
 
-- **AI opponent.** The AI is a function from a player's visible view to a list of orders. It lives beside the engine, uses only what that player can see, and can call the engine to simulate outcomes.
+- **AI opponent.** The AI is a function from a player's visible view to a list of orders. It lives beside the engine in `src/ai`, under the same purity rules, uses only what that player can see, and can call the engine to simulate outcomes. See `docs/AI.md`.
 - **Online 1v1.** The server runs the same engine, collects both players' orders, resolves the turn, and sends each player only their visible view. The engine must not need changes for this.
