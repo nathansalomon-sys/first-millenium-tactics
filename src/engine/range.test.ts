@@ -217,3 +217,23 @@ describe('checkMove reasons', () => {
     expect(checkMove(s, u, beyond)).toMatchObject({ ok: false, reason: /first meets an enemy/ });
   });
 });
+
+describe('movement range on hills: one elevation level per step (issue #58)', () => {
+  // (2,5) is level 2 straight ahead; (1,5) is the only level-1 hex next to it.
+  const elevation = ['00000', '00000', '00000', '00000', '00000', '01200', '00000'];
+
+  it('a direct 0 to 2 move is rejected; the level-1 route is accepted', () => {
+    const u = unit('c', 'A', 'cavalry', 'medium', at(2, 6), N);
+    const state = match(board(OPEN, elevation), [u]);
+    expect(checkMove(state, u, [at(2, 6), at(2, 5)]).ok).toBe(false);
+    expect(checkMove(state, u, [at(2, 6), at(1, 5), at(2, 5)]).ok).toBe(true);
+  });
+
+  it('a Medium infantry unit (3 MP) on level 0 cannot reach level 2 in one turn here', () => {
+    // Up to level 1 costs 2 MP and up again would cost 2 more.
+    const u = unit('a', 'A', 'infantry', 'medium', at(2, 6), N);
+    const r = reachable(match(board(OPEN, elevation), [u]), u);
+    expect(r.has(hexKey(at(1, 5)))).toBe(true);
+    expect(r.has(hexKey(at(2, 5)))).toBe(false);
+  });
+});

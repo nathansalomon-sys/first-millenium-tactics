@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Facing } from '../engine/facing';
-import { type Hex, offsetToAxial } from '../engine/hex';
-import { type MapFile, loadMap } from '../engine/map';
+import { type Hex, hexKey, offsetToAxial } from '../engine/hex';
+import { type MapFile, cellAt, loadMap } from '../engine/map';
 import { type MatchState, createUnit } from '../engine/unit';
 import {
   availableActions,
@@ -120,5 +120,49 @@ describe('planning taps and the order menu', () => {
     const after = tap(state, tap(state, plan, a1.position), at(2, 3));
     expect(after.orders).toEqual(plan.orders);
     expect(availableActions(state, after)).toEqual([]);
+  });
+});
+
+describe('Move order on hills: one elevation level per step (issue #58)', () => {
+  // (2,5) is at level 2, right in front of the unit at level 0. The only way up
+  // is through (1,5) at level 1; (3,5) and the rest of row 5 stay at level 0.
+  const hills = loadMap({
+    id: 'hills',
+    name: 'Hills',
+    width: 5,
+    height: 7,
+    budget: 1000,
+    terrain: Array(7).fill('.....'),
+    elevation: ['00000', '00000', '00000', '00000', '00000', '01200', '00000'],
+    zones: ['BBBBB', '.....', '.....', '.....', '.....', '.....', 'AAAAA'],
+    defaultArmy: {
+      A: [{ type: 'infantry', size: 'medium', col: 0, row: 6, facing: N }],
+      B: [{ type: 'infantry', size: 'medium', col: 0, row: 0, facing: S }],
+    },
+  } satisfies MapFile);
+  const cav = createUnit('A1', 'A', 'cavalry', 'medium', at(2, 6), N);
+  const enemy = createUnit('B1', 'B', 'infantry', 'medium', at(4, 0), S);
+  const hillState: MatchState = { map: hills, units: [cav, enemy], turn: 1, rng: 1 };
+  const moving = chooseAction(hillState, tap(hillState, newPlan('A'), cav.position), 'move');
+
+  it('the highlighted range reaches the level-2 hex only by a path through level 1', () => {
+    const reach = selectedRange(hillState, moving).get(hexKey(at(2, 5)))!;
+    expect(reach.path).toEqual([at(2, 6), at(1, 5), at(2, 5)]);
+  });
+
+  it('no path in the range ever changes more than one level in a step', () => {
+    for (const reach of selectedRange(hillState, moving).values()) {
+      for (let i = 1; i < reach.path.length; i++) {
+        const from = cellAt(hills, reach.path[i - 1]!)!.elevation;
+        const to = cellAt(hills, reach.path[i]!)!.elevation;
+        expect(Math.abs(to - from)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('tapping the level-2 hex orders the move along the level-1 route', () => {
+    const plan = tap(hillState, moving, at(2, 5));
+    const order = plan.orders.A1;
+    expect(order?.kind === 'move' && order.path).toEqual([at(2, 6), at(1, 5), at(2, 5)]);
   });
 });

@@ -102,6 +102,11 @@ describe('worked examples (GDD: Combat model, Draft balance tables)', () => {
     expect(rules.elevation.visionBonusFromHigherGround).toBe(2);
   });
 
+  it('units change at most one elevation level per step, up or down (Nathan, 2026-12-21, issue #58)', () => {
+    expect(rules.elevation.maxLevelChangePerStep).toBe(1);
+    expect(rules.elevation.uphillMoveCost).toBe(1);
+  });
+
   it('cavalry has twice the infantry MP', () => {
     expect(units.cavalry.mp).toBe(2 * infantry.mp);
   });

@@ -50,6 +50,41 @@ describe('stepCost (GDD: Board & terrain)', () => {
     expect(stepCost(hill, at(1, 1), at(2, 1), 'infantry')).toBe(1);
   });
 
+  it('climbs one elevation level per step: 0 to 1 to 2 is legal, 0 to 2 is not (issue #58)', () => {
+    const hill = lane('......', '012000');
+    expect(stepCost(hill, at(0, 1), at(1, 1), 'infantry')).toBe(2);
+    expect(stepCost(hill, at(1, 1), at(2, 1), 'infantry')).toBe(2);
+    const cliff = lane('......', '020000');
+    expect(stepCost(cliff, at(0, 1), at(1, 1), 'infantry')).toBeNull();
+    expect(stepCost(cliff, at(0, 1), at(1, 1), 'cavalry')).toBeNull();
+  });
+
+  it('stepping down is limited too: 2 to 1 costs the normal amount, 2 to 0 is impassable', () => {
+    const hill = lane('......', '021000');
+    expect(stepCost(hill, at(1, 1), at(2, 1), 'infantry')).toBe(1);
+    expect(stepCost(hill, at(1, 1), at(0, 1), 'infantry')).toBeNull();
+    expect(stepCost(hill, at(1, 1), at(0, 1), 'cavalry')).toBeNull();
+  });
+
+  it('golden: a unit on level 2 next to level 0 comes down through level 1', () => {
+    const file: MapFile = {
+      id: 'descend',
+      name: 'Descend',
+      width: 6,
+      height: 3,
+      budget: 1000,
+      terrain: ['......', '......', '......'],
+      elevation: ['000100', '000200', '000000'],
+      zones: ['A....B', 'A....B', 'A....B'],
+      defaultArmy: {
+        A: [{ type: 'infantry', size: 'medium', col: 0, row: 0, facing: 1 }],
+        B: [{ type: 'infantry', size: 'medium', col: 5, row: 0, facing: 1 }],
+      },
+    };
+    const path = findPath(loadMap(file), at(3, 1), at(1, 1), 'infantry')!;
+    expect(path.hexes[1]).toEqual(at(3, 0));
+  });
+
   it('uphill into woods adds to the woods cost', () => {
     const hill = lane('.w....', '010000');
     expect(stepCost(hill, at(0, 1), at(1, 1), 'infantry')).toBe(3);
@@ -58,6 +93,33 @@ describe('stepCost (GDD: Board & terrain)', () => {
 });
 
 describe('findPath', () => {
+  it('golden: to reach a level-2 hex next to level 0, the path goes through level 1 (issue #58)', () => {
+    // (3,1) is at level 2. Its row-1 neighbours are at level 0, so it can only
+    // be climbed from (3,0), the one level-1 hex next to it.
+    const file: MapFile = {
+      id: 'climb',
+      name: 'Climb',
+      width: 6,
+      height: 3,
+      budget: 1000,
+      terrain: ['......', '......', '......'],
+      elevation: ['000100', '000200', '000000'],
+      zones: ['A....B', 'A....B', 'A....B'],
+      defaultArmy: {
+        A: [{ type: 'infantry', size: 'medium', col: 0, row: 0, facing: 1 }],
+        B: [{ type: 'infantry', size: 'medium', col: 5, row: 0, facing: 1 }],
+      },
+    };
+    const map = loadMap(file);
+    const path = findPath(map, at(1, 1), at(3, 1), 'infantry')!;
+    expect(path.hexes.some((h) => h.q === at(3, 0).q && h.r === at(3, 0).r)).toBe(true);
+    // Open 1, then up to level 1 (1 + 1), then up to level 2 (1 + 1).
+    expect(path.cost).toBe(5);
+    for (let i = 1; i < path.hexes.length; i++) {
+      expect(stepCost(map, path.hexes[i - 1]!, path.hexes[i]!, 'infantry')).not.toBeNull();
+    }
+  });
+
   it('walks straight across open ground', () => {
     const map = lane('......');
     const path = findPath(map, at(0, 1), at(5, 1), 'infantry');
