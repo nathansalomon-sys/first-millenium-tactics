@@ -42,6 +42,16 @@ describe('loadMap: worked examples', () => {
   it('loads the same river column with one open hex in it', () => {
     expect(() => loadMap(tinyMap({ terrain: ['..~.', '....', '..~.'] }))).not.toThrow();
   });
+
+  it('rejects a map whose only route crosses a cliff (level 0 next to level 2, issue #61)', () => {
+    const cliff = ['0022', '0022', '0022'];
+    expectRejected(tinyMap({ elevation: cliff }), /not connected/);
+  });
+
+  it('loads the same map once a level-1 step joins the two levels', () => {
+    const ramp = ['0022', '0122', '0022'];
+    expect(() => loadMap(tinyMap({ elevation: ramp }))).not.toThrow();
+  });
 });
 
 describe('loadMap: lookups', () => {

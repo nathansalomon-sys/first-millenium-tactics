@@ -20,6 +20,7 @@ import {
 } from '../data';
 import { type Facing, isFacing } from './facing';
 import { type Hex, axialToOffset, hexKey, neighbors, offsetToAxial } from './hex';
+import { stepCost } from './movement';
 
 export type PlayerId = 'A' | 'B';
 export const PLAYERS: readonly PlayerId[] = ['A', 'B'];
@@ -249,7 +250,11 @@ function loadArmy(
   return units;
 }
 
-/** True if some passable route joins deployment zone A to deployment zone B. */
+/**
+ * True if some route joins deployment zone A to deployment zone B, stepping
+ * only where at least one unit type could step (the same step rule as
+ * movement, so impassable terrain and too-steep level changes both block it).
+ */
 function zonesConnected(map: GameMap): boolean {
   const start = deploymentZone(map, 'A');
   const seen = new Set(start.map(hexKey));
@@ -259,7 +264,7 @@ function zonesConnected(map: GameMap): boolean {
     if (cellAt(map, h)?.zone === 'B') return true;
     for (const n of neighbors(h)) {
       const key = hexKey(n);
-      if (!seen.has(key) && isPassable(map, n)) {
+      if (!seen.has(key) && UNIT_TYPES.some((t) => stepCost(map, h, n, t) !== null)) {
         seen.add(key);
         queue.push(n);
       }
