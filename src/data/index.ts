@@ -70,11 +70,14 @@ export function enduranceMultiplier(endurance: number): number {
 
 export type Arc = 'front' | 'flank' | 'rear';
 
-/** Damage multiplier for an attack landing in `arc`. Cavalry has its own, bigger flank and rear bonus. */
+/**
+ * Damage multiplier for an attack landing in `arc`. A unit type with its own
+ * `arcMultiplier` table uses it (cavalry: a bigger flank and rear bonus); the
+ * rest use the shared table in rules.json.
+ */
 export function arcMultiplier(attacker: UnitType, arc: Arc): number {
-  const table =
-    attacker === 'cavalry' ? rules.damage.cavalryArcMultiplier : rules.damage.arcMultiplier;
-  return table[arc];
+  const own: Record<Arc, number> | null = units[attacker].arcMultiplier;
+  return (own ?? rules.damage.arcMultiplier)[arc];
 }
 
 /** Movement points per turn: the type's MP plus the size modifier. */

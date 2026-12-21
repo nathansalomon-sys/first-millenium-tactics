@@ -2,7 +2,7 @@
  * What the end-of-match screen says, kept apart from Phaser so it can be tested.
  */
 import { rules } from '../data';
-import { PLAYERS, type PlayerId } from '../engine/map';
+import { PLAYERS, type PlayerId, opponent } from '../engine/map';
 import type { MatchState } from '../engine/unit';
 import { type MatchResult, strength } from '../engine/victory';
 import { OWNER_STYLE } from './tokens';
@@ -32,7 +32,7 @@ const pct = (fraction: number): string => `${Math.round(fraction * 100)}%`;
 export function endSummary(result: MatchResult, match: MatchState): EndSummary {
   const name = (p: PlayerId) => OWNER_STYLE[p].label;
   const w = result.winner;
-  const loser: PlayerId | null = w === null ? null : w === 'A' ? 'B' : 'A';
+  const loser: PlayerId | null = w === null ? null : opponent(w);
   const s = { A: strength(match, 'A'), B: strength(match, 'B') };
   let reason: string;
   if (result.reason === 'decisive') {

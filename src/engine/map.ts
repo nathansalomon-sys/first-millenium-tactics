@@ -23,6 +23,11 @@ import { type Hex, axialToOffset, hexKey, neighbors, offsetToAxial } from './hex
 import { stepCost } from './movement';
 
 export type PlayerId = 'A' | 'B';
+
+/** The other side in a 1v1 match. */
+export function opponent(player: PlayerId): PlayerId {
+  return player === 'A' ? 'B' : 'A';
+}
 export const PLAYERS: readonly PlayerId[] = ['A', 'B'];
 
 /** One unit of a map's default army, as written in the map file. */

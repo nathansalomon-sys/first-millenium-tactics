@@ -142,14 +142,18 @@ export function moralePhase(state: MatchState, earlier: readonly TurnEvent[]): T
         hexDistance(u.position, source.position) <= within
       );
     });
+  // How far each event spreads, in hexes (rules.json → endurance.eventRadius).
+  const radius = rules.endurance.eventRadius;
   const routEvents = (id: string): void => {
     const source = byId.get(id)!;
-    for (const friend of nearby(source, 2, true)) add(friend, 'friendlyRoutsWithin2', id);
-    for (const enemy of nearby(source, 1, false)) add(enemy, 'adjacentEnemyRouts', id);
+    for (const friend of nearby(source, radius.friendlyRoutsWithin2, true))
+      add(friend, 'friendlyRoutsWithin2', id);
+    for (const enemy of nearby(source, radius.adjacentEnemyRouts, false))
+      add(enemy, 'adjacentEnemyRouts', id);
   };
   for (const id of routedNow) routEvents(id);
   for (const id of destroyedNow) {
-    for (const friend of nearby(byId.get(id)!, 3, true))
+    for (const friend of nearby(byId.get(id)!, radius.friendlyDestroyedWithin3, true))
       add(friend, 'friendlyDestroyedWithin3', id);
   }
   // A router that ran through a friend's hex disorders it (Nathan, 2026-12-11).

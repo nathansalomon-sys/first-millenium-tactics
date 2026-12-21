@@ -4,7 +4,7 @@
  * which have run out, so it stays free of clocks.
  */
 import { generalBuffs, sizes, units } from '../data';
-import { PLAYERS, type PlayerId } from './map';
+import { PLAYERS, type PlayerId, opponent } from './map';
 import type { MatchState, Unit } from './unit';
 
 export type WinReason =
@@ -97,11 +97,11 @@ function higher(a: number, b: number): PlayerId | null {
 export function matchResult(state: MatchState, timeUp: TimeUp = NO_TIME_UP): MatchResult | null {
   const out = PLAYERS.filter((p) => eliminated(state, p));
   if (out.length === 2) return { winner: null, reason: 'decisive' };
-  if (out.length === 1) return { winner: out[0] === 'A' ? 'B' : 'A', reason: 'decisive' };
+  if (out.length === 1) return { winner: opponent(out[0]!), reason: 'decisive' };
   const outOfTime = PLAYERS.filter((p) => timeUp.players.includes(p));
   if (outOfTime.length === 2) return { winner: null, reason: 'playerTimer' };
   if (outOfTime.length === 1) {
-    return { winner: outOfTime[0] === 'A' ? 'B' : 'A', reason: 'playerTimer' };
+    return { winner: opponent(outOfTime[0]!), reason: 'playerTimer' };
   }
   if (!timeUp.match) return null;
   const a = strength(state, 'A');

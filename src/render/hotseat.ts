@@ -17,7 +17,7 @@
  */
 import { aiOrders } from '../ai/plan';
 import { type Slots, applyDeployment } from '../engine/deploy';
-import type { PlayerId } from '../engine/map';
+import { type PlayerId, opponent } from '../engine/map';
 import type { Order } from '../engine/orders';
 import { type TurnEvent, resolveTurn } from '../engine/resolve';
 import type { MatchState } from '../engine/unit';
@@ -67,7 +67,7 @@ export interface Loop {
 
 /** The side the person plays against the AI. */
 function humanOf(ai: PlayerId): PlayerId {
-  return ai === 'A' ? 'B' : 'A';
+  return opponent(ai);
 }
 
 /**
