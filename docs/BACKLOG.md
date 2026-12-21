@@ -8,20 +8,21 @@ Ticket ids here (`B-01`, …) are placeholders. GitHub assigns the real issue nu
 
 ## Milestones
 
-| #   | Milestone                        | Outcome                                                               |
-| --- | -------------------------------- | --------------------------------------------------------------------- |
-| M0  | Foundations                      | Every merge publishes a playable link; orientation questions settled  |
-| M1  | Board                            | Maps load from files and draw with terrain; the camera fits the board |
-| M2  | Units & movement                 | Units on the board with facing; legal moves shown                     |
-| M3  | Orders & simultaneous resolution | Two players on one device give move orders and watch them resolve     |
-| M4  | Combat                           | Arcs, volleys, shock, melee, endurance and HP                         |
-| M5  | Morale, rout & rally             | Engagement, disengage, morale events, rout, rally                     |
-| M6  | Fog of war                       | Vision, line of sight, last-known markers                             |
-| M7  | Armies & generals                | Army builder, generals, default armies, deployment                    |
-| M8  | Timers & win conditions          | Three timers, victory checks, end-of-match screen                     |
-| M9  | AI opponent                      | Single-player against a scoring AI; AI-vs-AI runs for balance         |
-| M10 | Mobile packaging                 | Android and iOS builds through Capacitor; store accounts and testing  |
-| —   | After the MVP                    | Online 1v1, and the post-MVP backlog in the GDD                       |
+| #   | Milestone                        | Outcome                                                                                     |
+| --- | -------------------------------- | ------------------------------------------------------------------------------------------- |
+| M0  | Foundations                      | Every merge publishes a playable link; orientation questions settled                        |
+| M1  | Board                            | Maps load from files and draw with terrain; the camera fits the board                       |
+| M2  | Units & movement                 | Units on the board with facing; legal moves shown                                           |
+| M3  | Orders & simultaneous resolution | Two players on one device give move orders and watch them resolve                           |
+| M4  | Combat                           | Arcs, volleys, shock, melee, endurance and HP                                               |
+| M5  | Morale, rout & rally             | Engagement, disengage, morale events, rout, rally                                           |
+| M6  | Fog of war                       | Vision, line of sight, last-known markers                                                   |
+| M7  | Armies & generals                | Army builder, generals, default armies, deployment                                          |
+| M8  | Timers & win conditions          | Three timers, victory checks, end-of-match screen                                           |
+| M9  | AI opponent                      | Single-player against a scoring AI; AI-vs-AI runs for balance                               |
+| R1  | Systematize review               | Every rule is a general, data-driven system that scales to new maps and content (issue #56) |
+| M10 | Mobile packaging                 | Android and iOS builds through Capacitor; store accounts and testing                        |
+| —   | After the MVP                    | Online 1v1, and the post-MVP backlog in the GDD                                             |
 
 The first full playtest of the rules is possible at the end of M5 (pass-and-play, no fog). Until M7, matches use each map's default army and a fixed starting layout stored in the map file.
 
@@ -374,6 +375,10 @@ GDD → Opponent.
 - Single-player mode against the AI.
 - A command-line runner that plays many AI-vs-AI matches and reports results, for balance checks.
 - Optional: look a turn or two ahead using the engine.
+
+## R1 — Systematize review (issue #56)
+
+Nathan's principle (2026-12-21): never think punctually, always systematize things for scale. A review of the whole codebase for one-off fixes (special cases for one map, unit, general or situation; hard-coded ids, coordinates or counts; numbers in code) and the general, data-driven rules that should replace them. Findings that change a game rule go to Nathan first. Details and acceptance criteria are in the issue.
 
 ## M10 — Mobile packaging (outline)
 
