@@ -37,7 +37,7 @@ import {
 } from './hotseat';
 import { type Clock, newClock, setPaused, startTurnTimer, tick } from './clock';
 import type { MatchResult } from '../engine/victory';
-import { sizes, units } from '../data';
+import { GENERAL_IDS, sizes, units } from '../data';
 import { allPlaced } from '../engine/deploy';
 import {
   type Deploy,
@@ -343,6 +343,18 @@ export class BoardScene extends Phaser.Scene {
     this.clock = newClock(new URLSearchParams(window.location.search).get('timers') !== 'off');
     // The engine stays deterministic: the seed is picked once here and stored in the state.
     const seed = Math.floor(Math.random() * 0x7fffffff);
+    // Against the AI, every match (Restart and Play again too) draws its
+    // general afresh, so a rematch doesn't face the same hidden general.
+    const ai = this.setup?.ai ?? null;
+    if (this.setup !== null && ai !== null) {
+      const army = this.setup.armies[ai];
+      const general = GENERAL_IDS[Math.floor(Math.random() * GENERAL_IDS.length)]!;
+      if (army !== undefined)
+        this.setup = {
+          ...this.setup,
+          armies: { ...this.setup.armies, [ai]: { ...army, general } },
+        };
+    }
     // Fog of war is on unless the page address says ?fog=off (for testing, Nathan 2026-12-10).
     const fog = new URLSearchParams(window.location.search).get('fog') !== 'off';
     // From the prep screen, each player places their units by hand first (issue #8).
