@@ -20,6 +20,10 @@ These were chosen while setting up the repo so the skeleton could run. They are 
 | Size names       | `small`, `medium`, `large` in `src/data/sizes.json` | The GDD's MVP scope says "light, medium, heavy"; its tables say Small, Medium, Large. |
 | Data file shapes | The JSON structure in `src/data`                    | Written to mirror the GDD tables. Reshape as tickets need.                            |
 
+## 2026-12-22
+
+- **A weaker AI holds only while a time-out would go its way** (Nathan, issue #66; designer: behind on time means commit). If it would lose when the match timer runs out, judged from its own fogged view, it attacks (advances when no enemy is in sight) instead of holding, so a person who also waits can't stall it. AI-vs-AI over seeds 1–200 on River Crossing: 13 matches reach 40 turns (14 before), none of them a hold-against-hold standoff.
+
 ## 2026-12-21
 
 - **AI army posture** (issue #53, approved by Nathan to shorten matches; AI behaviour only, no game rule changes). Each turn the AI compares its strength with the enemy's (points cost × HP and endurance left, enemy as fog shows it) and picks attack (at least as strong, enemy in sight: the whole army commits, no line), fall back (half the enemy's strength or less: to its home edge together), hold (weaker, not in contact: stand) or advance (as a line). Once the enemy has lost a unit and none is in sight or remembered, it searches the enemy's side for the rest. Thresholds in `src/data/ai.json`; they replace the "hunt" rule. AI-vs-AI median on River Crossing v2: 29 → 20 turns. Remaining long matches are mostly a lone fresh unit walking away along its own edge as fast as its chasers.

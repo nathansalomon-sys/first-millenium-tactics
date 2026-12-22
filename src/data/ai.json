@@ -25,6 +25,7 @@
   "attackRatio": 1.0,
   "fallBackRatio": 0.5,
   "holdRatio": 0.8,
+  "holdTimeMargin": 0,
   "postureThreat": {
     "advance": 1,
     "attack": 0.3,
