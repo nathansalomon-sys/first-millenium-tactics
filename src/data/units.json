@@ -11,7 +11,9 @@
     "volley": null,
     "vision": 7,
     "frontDamageReduction": 0.3,
-    "meleeDamageTaken": 1.0
+    "meleeDamageTaken": 1.0,
+    "arcMultiplier": null,
+    "deploy": { "order": 1, "rank": "front" }
   },
   "archers": {
     "name": "Foot archers",
@@ -30,7 +32,9 @@
     },
     "vision": 7,
     "frontDamageReduction": 0,
-    "meleeDamageTaken": 1.25
+    "meleeDamageTaken": 1.25,
+    "arcMultiplier": null,
+    "deploy": { "order": 3, "rank": "behind" }
   },
   "cavalry": {
     "name": "Cavalry",
@@ -44,6 +48,8 @@
     "volley": null,
     "vision": 7,
     "frontDamageReduction": 0,
-    "meleeDamageTaken": 1.0
+    "meleeDamageTaken": 1.0,
+    "arcMultiplier": { "front": 1.0, "flank": 2.0, "rear": 2.5 },
+    "deploy": { "order": 2, "rank": "front" }
   }
 }

@@ -33,6 +33,9 @@ export interface Prep {
 
 const EMPTY: Army = { units: [], general: null };
 
+/** What the unit picker starts on: the first entry of the example default army. */
+const FIRST_PICK = rules.army.exampleDefaultArmy[0] as { type: UnitType; size: UnitSize };
+
 export function newPrep(ai: Prep['ai'] = null): Prep {
   return {
     ai,
@@ -41,8 +44,8 @@ export function newPrep(ai: Prep['ai'] = null): Prep {
     armies: {},
     draft: EMPTY,
     selected: null,
-    pickType: 'infantry',
-    pickSize: 'medium',
+    pickType: FIRST_PICK.type,
+    pickSize: FIRST_PICK.size,
   };
 }
 
@@ -134,8 +137,8 @@ export function confirmArmy(prep: Prep): Prep {
     step,
     draft: EMPTY,
     selected: null,
-    pickType: 'infantry',
-    pickSize: 'medium',
+    pickType: FIRST_PICK.type,
+    pickSize: FIRST_PICK.size,
   };
 }
 

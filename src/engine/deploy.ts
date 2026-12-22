@@ -3,11 +3,16 @@
  * place units by hand (issue #8), every army is auto-deployed here.
  *
  * The map's default army keeps the map's own starting layout. Any other army
- * fills the zone deterministically (issue #8 proposal): infantry in the front
- * rank, from the centre out; cavalry next to them on the wings; archers in the
- * rank behind, from the centre out. Every unit faces the way the map's default
- * army faces, which points at the enemy's edge.
+ * fills the zone deterministically (issue #8 proposal), type by type in each
+ * type's `deploy.order` (units.json): a `front` type takes the front-most, most
+ * central free hexes, a `behind` type the most central hexes behind the front
+ * rank. Today that is infantry in the front rank from the centre out, cavalry
+ * next to them on the wings, archers in the rank behind. "Central" is measured
+ * across the line between the two zones, so zones on any pair of opposite
+ * edges work. Every unit faces the way the map's default army faces, which
+ * points at the enemy's edge.
  */
+import { UNIT_TYPES, units } from '../data';
 import type { Army } from './army';
 import { type MatchState, checkUnits } from './unit';
 import { updateMemory } from './vision';
@@ -20,6 +25,7 @@ import {
   cellAt,
   deploymentZone,
   isPassable,
+  opponent,
 } from './map';
 
 /** Where each unit of `army` starts, in the army's order. Throws if the zone is too small. */
@@ -30,32 +36,51 @@ export function autoDeploy(map: GameMap, player: PlayerId, army: Army): Starting
   const zone = deploymentZone(map, player).filter((h) => isPassable(map, h));
   if (army.units.length > zone.length)
     throw new Error(`${army.units.length} units do not fit in a zone of ${zone.length} hexes`);
-  const enemy = deploymentZone(map, player === 'A' ? 'B' : 'A');
+  const enemy = deploymentZone(map, opponent(player));
   const front = (h: Hex) => Math.min(...enemy.map((e) => hexDistance(h, e)));
-  const centre = (map.width - 1) / 2;
-  const fromCentre = (h: Hex) => Math.abs(axialToOffset(h).col - centre);
+  const across = acrossAxis(map, zone, enemy);
+  const fromCentre = (h: Hex) => Math.abs(across(h) - across.centre);
   const slots = [...zone].sort(
-    (a, b) =>
-      front(a) - front(b) ||
-      fromCentre(a) - fromCentre(b) ||
-      axialToOffset(a).col - axialToOffset(b).col,
+    (a, b) => front(a) - front(b) || fromCentre(a) - fromCentre(b) || across(a) - across(b),
   );
   const facing = defaultFacing(map, player);
 
   const placed: (StartingUnit | null)[] = army.units.map(() => null);
   const free = [...slots];
   const frontRank = front(slots[0]!);
-  // Infantry, then cavalry beside it: each takes the front-most, most central
-  // free hex. Archers then take the most central free hex behind the front rank.
-  for (const type of ['infantry', 'cavalry', 'archers'] as const) {
+  // Type by type in deploy order: a front type takes the front-most, most
+  // central free hex; a behind type the most central free hex behind the front rank.
+  const order = [...UNIT_TYPES].sort((a, b) => units[a].deploy.order - units[b].deploy.order);
+  for (const type of order) {
     army.units.forEach((u, i) => {
       if (u.type !== type) return;
-      const behind = type === 'archers' ? free.findIndex((h) => front(h) > frontRank) : -1;
+      const behind =
+        units[type].deploy.rank === 'behind' ? free.findIndex((h) => front(h) > frontRank) : -1;
       const [position] = free.splice(Math.max(0, behind), 1);
       placed[i] = { type: u.type, size: u.size, position: position!, facing };
     });
   }
   return placed as StartingUnit[];
+}
+
+/**
+ * The offset coordinate that runs along the front line: the column when the two
+ * zones face each other across rows (top and bottom edges), the row when they
+ * face each other across columns (left and right edges). `centre` is the
+ * middle of the map on that axis.
+ */
+function acrossAxis(
+  map: GameMap,
+  zone: readonly Hex[],
+  enemy: readonly Hex[],
+): ((h: Hex) => number) & { centre: number } {
+  const mean = (hexes: readonly Hex[], f: (o: { col: number; row: number }) => number) =>
+    hexes.reduce((s, h) => s + f(axialToOffset(h)), 0) / hexes.length;
+  const dRow = Math.abs(mean(zone, (o) => o.row) - mean(enemy, (o) => o.row));
+  const dCol = Math.abs(mean(zone, (o) => o.col) - mean(enemy, (o) => o.col));
+  const byCol = dRow >= dCol;
+  const f = (h: Hex) => (byCol ? axialToOffset(h).col : axialToOffset(h).row);
+  return Object.assign(f, { centre: ((byCol ? map.width : map.height) - 1) / 2 });
 }
 
 function sameUnits(army: Army, preset: readonly StartingUnit[]): boolean {
@@ -148,7 +173,7 @@ export function defaultFacing(map: GameMap, player: PlayerId): Facing {
   const preset = map.defaultArmy[player][0]?.facing;
   if (preset !== undefined) return preset;
   const zone = deploymentZone(map, player);
-  return facingToward(zone, deploymentZone(map, player === 'A' ? 'B' : 'A'));
+  return facingToward(zone, deploymentZone(map, opponent(player)));
 }
 
 /**

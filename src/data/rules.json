@@ -16,7 +16,6 @@
   },
   "damage": {
     "arcMultiplier": { "front": 1.0, "flank": 1.5, "rear": 2.0 },
-    "cavalryArcMultiplier": { "front": 1.0, "flank": 2.0, "rear": 2.5 },
     "enduranceMultiplier": { "base": 0.75, "perEndurancePoint": 0.0035 },
     "randomSpread": { "min": 0.85, "max": 1.15 },
     "steadyDamageSplit": {
@@ -40,8 +39,10 @@
     "visionBonusFromHigherGround": 2
   },
   "shock": {
-    "cavalryPenaltyMultiplier": 0.5,
-    "cavalryPenaltyConditions": ["infantryFrontArc", "intoWoods", "uphill"],
+    "penaltyMultiplier": 0.5,
+    "penalties": {
+      "cavalry": { "intoFrontOf": ["infantry"], "intoTerrain": ["woods"], "uphill": true }
+    },
     "penaltiesStack": true
   },
   "volley": {
@@ -70,6 +71,11 @@
       "attackedInRear": -10,
       "adjacentEnemyRouts": 10,
       "routerPassesThrough": -10
+    },
+    "eventRadius": {
+      "friendlyRoutsWithin2": 2,
+      "friendlyDestroyedWithin3": 3,
+      "adjacentEnemyRouts": 1
     }
   },
   "rout": {

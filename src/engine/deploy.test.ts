@@ -78,3 +78,38 @@ describe('auto-deploy skips impassable hexes in a zone (QA note on PR 47)', () =
     expect(new Set(layout.map((u) => hexKey(u.position))).size).toBe(6);
   });
 });
+
+describe('auto-deploy works for zones on any pair of opposite edges (issue #56)', () => {
+  // A 9 x 9 board with Blue on the two left columns and Red on the two right ones.
+  const row = 'AA.....BB';
+  const side = loadMap({
+    id: 'side',
+    name: 'Side',
+    width: 9,
+    height: 9,
+    budget: 1000,
+    terrain: Array(9).fill('.........'),
+    elevation: Array(9).fill('000000000'),
+    zones: Array(9).fill(row),
+    defaultArmy: {
+      A: [{ type: 'archers', size: 'small', col: 0, row: 0, facing: 0 }],
+      B: [{ type: 'archers', size: 'small', col: 8, row: 0, facing: 3 }],
+    },
+  } satisfies MapFile);
+
+  it('front rank is the column nearest the enemy, centred on the middle row; archers behind', () => {
+    const layout = autoDeploy(
+      side,
+      'A',
+      army([...n(2, 'archers'), ...n(2, 'cavalry'), ...n(3, 'infantry')]),
+    );
+    const at = (i: number) => axialToOffset(layout[i]!.position);
+    const inf = [4, 5, 6].map(at);
+    expect(inf.every((h) => h.col === 1)).toBe(true);
+    expect(inf.map((h) => h.row).sort((a, b) => a - b)).toEqual([3, 4, 5]);
+    const cav = [2, 3].map(at);
+    expect(cav.every((h) => h.col === 1)).toBe(true);
+    expect(cav.map((h) => h.row).sort((a, b) => a - b)).toEqual([2, 6]);
+    expect([0, 1].map(at).every((h) => h.col === 0)).toBe(true);
+  });
+});

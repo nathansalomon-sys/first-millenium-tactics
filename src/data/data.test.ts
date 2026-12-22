@@ -4,11 +4,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  GENERAL_IDS,
+  UNIT_TYPES,
   arcMultiplier,
   enduranceMultiplier,
+  generalBuffs,
   generals,
   rules,
   sizes,
+  terrain,
   unitCost,
   unitMp,
   units,
@@ -193,5 +197,44 @@ describe('generals (GDD → Army building & generals)', () => {
 
   it('volleys fall off to x0.6 at 4 hexes and stay there at 5 and 6 (Nathan, 2026-12-13)', () => {
     expect(rules.volley.rangeFalloff).toEqual({ '2': 1.0, '3': 0.8, '4': 0.6, '5': 0.6, '6': 0.6 });
+  });
+});
+
+describe('special cases live in data, not code (issue #56)', () => {
+  it('cavalry shock is halved into an infantry front, into woods and uphill; woods cut cavalry melee to x0.7', () => {
+    expect(rules.shock.penaltyMultiplier).toBe(0.5);
+    expect(rules.shock.penalties).toEqual({
+      cavalry: { intoFrontOf: ['infantry'], intoTerrain: ['woods'], uphill: true },
+    });
+    expect(terrain.woods.meleeMultiplier).toEqual({ cavalry: 0.7 });
+  });
+
+  it('morale events spread 2 hexes (friend routs), 3 (friend destroyed), 1 (adjacent enemy routs)', () => {
+    expect(rules.endurance.eventRadius).toEqual({
+      friendlyRoutsWithin2: 2,
+      friendlyDestroyedWithin3: 3,
+      adjacentEnemyRouts: 1,
+    });
+  });
+
+  it('auto-deploy: infantry then cavalry in the front rank, archers behind', () => {
+    const order = [...UNIT_TYPES].sort((a, b) => units[a].deploy.order - units[b].deploy.order);
+    expect(order).toEqual(['infantry', 'cavalry', 'archers']);
+    expect(UNIT_TYPES.map((t) => units[t].deploy.rank)).toEqual(
+      UNIT_TYPES.map((t) => (t === 'archers' ? 'behind' : 'front')),
+    );
+  });
+
+  it('volley range falloff covers the longest possible shot (range + general + high ground)', () => {
+    const bonus =
+      Math.max(...GENERAL_IDS.map((g) => generalBuffs(g).volleyRangeBonus)) +
+      rules.elevation.archerRangeBonusFromHigherGround;
+    const falloff: Record<string, number> = rules.volley.rangeFalloff;
+    for (const t of UNIT_TYPES) {
+      const v = units[t].volley;
+      if (v === null) continue;
+      for (let d = v.rangeMin; d <= v.rangeMax + bonus; d++)
+        expect(falloff[String(d)]).toBeGreaterThan(0);
+    }
   });
 });

@@ -19,7 +19,7 @@ import {
   neighbor,
   offsetToAxial,
 } from '../engine/hex';
-import { type GameMap, type PlayerId, cellAt, isOnMap } from '../engine/map';
+import { type GameMap, type PlayerId, cellAt, isOnMap, opponent } from '../engine/map';
 import { MAPS, mapById } from './maps';
 import type { MatchSetup } from './PrepScene';
 import type { Order } from '../engine/orders';
@@ -915,7 +915,7 @@ export class BoardScene extends Phaser.Scene {
     if (viewer !== null && this.loop.phase.kind === 'planning') {
       for (const g of ghosts(this.match, viewer)) {
         const c = this.hexPoint(g.position);
-        drawGhost(this.tokens, viewer === 'A' ? 'B' : 'A', g, c, HEX_SIZE);
+        drawGhost(this.tokens, opponent(viewer), g, c, HEX_SIZE);
         this.ghostLabels.push(
           this.add
             .text(c.x, c.y + HEX_SIZE * 0.42, `T${g.turn}`, {

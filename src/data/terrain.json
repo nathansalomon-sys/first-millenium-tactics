@@ -15,8 +15,7 @@
     "blocksLineOfSight": "beyondFirstWoodsHex",
     "unitsInsideSeenOnlyFromAdjacent": true,
     "volleyIntoMultiplier": 0.5,
-    "cavalryShockMultiplier": 0.5,
-    "cavalryMeleeMultiplier": 0.7
+    "meleeMultiplier": { "cavalry": 0.7 }
   },
   "river": {
     "name": "River",

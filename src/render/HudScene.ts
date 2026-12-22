@@ -837,7 +837,7 @@ export function describeUnit(unit: Unit, foggy = false): string {
     `${mpOf(unit)} MP`,
     `Facing ${FACING_NAMES[unit.facing]}`,
   ];
-  if (unit.type === 'archers') parts.push(`Ammo ${unit.ammo}`);
+  if (units[unit.type].volley !== null) parts.push(`Ammo ${unit.ammo}`);
   return parts.join(' · ');
 }
 

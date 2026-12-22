@@ -20,6 +20,8 @@ import {
   rules,
   sizes,
   terrain,
+  type TerrainType,
+  type UnitType,
   units,
 } from '../data';
 import { arcOf } from './facing';
@@ -79,18 +81,44 @@ export function attackMultiplier(
 }
 
 /**
+ * The melee multiplier from the ground the fight is on: each terrain with a
+ * `meleeMultiplier` for the attacker's type applies once if either hex, the
+ * attacker's or its target's, is that terrain (woods: cavalry ×0.7, decided
+ * 2026-12-10).
+ */
+function meleeTerrainMultiplier(map: GameMap, attacker: Unit, defender: Unit): number {
+  const ground = new Set(
+    [attacker.position, defender.position].map((h) => cellAt(map, h)?.terrain ?? 'open'),
+  );
+  let m = 1;
+  for (const t of ground) {
+    const table: Partial<Record<UnitType, number>> | undefined = terrainOf(t).meleeMultiplier;
+    m *= table?.[attacker.type] ?? 1;
+  }
+  return m;
+}
+
+/** The data for a terrain id. */
+function terrainOf(id: string): TerrainData {
+  return terrain[id as TerrainType] as TerrainData;
+}
+
+/** The terrain fields the damage rules read; each is optional per terrain. */
+interface TerrainData {
+  readonly volleyIntoMultiplier: number;
+  readonly meleeMultiplier?: Partial<Record<UnitType, number>>;
+}
+
+/**
  * Melee damage, before the spread. Archers take extra melee damage (GDD →
- * Units). Cavalry fighting in woods, its own hex or its target's, hits at
- * ×0.7 (cavalry only, decided 2026-12-10).
+ * Units), and some ground hinders some attackers (terrain.json →
+ * meleeMultiplier).
  */
 export function meleeDamage(map: GameMap, attacker: Unit, defender: Unit): Damage {
   const { multiplier, arc } = attackMultiplier(map, attacker, defender);
   const taken = units[defender.type].meleeDamageTaken;
-  const inWoods =
-    cellAt(map, attacker.position)?.terrain === 'woods' ||
-    cellAt(map, defender.position)?.terrain === 'woods';
-  const woods = attacker.type === 'cavalry' && inWoods ? terrain.woods.cavalryMeleeMultiplier : 1;
-  return { amount: units[attacker.type].melee * multiplier * taken * woods, arc };
+  const ground = meleeTerrainMultiplier(map, attacker, defender);
+  return { amount: units[attacker.type].melee * multiplier * taken * ground, arc };
 }
 
 /**
@@ -113,7 +141,7 @@ export function volleyDamage(
   const range = hexDistance(attacker.position, defender.position);
   const falloff: Record<string, number> = rules.volley.rangeFalloff;
   const into = cellAt(map, defender.position)?.terrain ?? 'open';
-  const cover = terrain[into as keyof typeof terrain].volleyIntoMultiplier;
+  const cover = terrainOf(into).volleyIntoMultiplier;
   const engaged = defenderEngaged
     ? rules.volley.engagedTargetMultiplier
     : defender.status === 'steady'
@@ -126,9 +154,10 @@ export function volleyDamage(
 }
 
 /**
- * Shock damage from a charge. It does not depend on HP or endurance. Cavalry
- * shock is halved when charging an infantry front, into woods, or uphill, and
- * these penalties stack.
+ * Shock damage from a charge. It does not depend on HP or endurance. A type
+ * listed in rules.json → shock.penalties has its shock cut when it charges
+ * into the front of a listed type, into listed terrain, or uphill (cavalry:
+ * halved for an infantry front, woods, uphill), and these penalties stack.
  */
 export function shockDamage(map: GameMap, attacker: Unit, defender: Unit): Damage {
   const arc = attackArc(attacker, defender);
@@ -138,14 +167,24 @@ export function shockDamage(map: GameMap, attacker: Unit, defender: Unit): Damag
     arcMultiplier(attacker.type, arc) *
     generalBuffs(attacker.general).shockMultiplier *
     (1 - frontReduction(defender, arc));
-  if (attacker.type === 'cavalry') {
-    const penalty = rules.shock.cavalryPenaltyMultiplier;
-    const into = cellAt(map, defender.position)?.terrain;
-    if (defender.type === 'infantry' && arc === 'front') amount *= penalty;
-    if (into === 'woods') amount *= penalty;
-    if (elevationMultiplier(map, attacker.position, defender.position) < 1) amount *= penalty;
+  const penalties: Partial<Record<UnitType, ShockPenalties>> = rules.shock.penalties;
+  const p = penalties[attacker.type];
+  if (p !== undefined) {
+    const penalty = rules.shock.penaltyMultiplier;
+    const into = cellAt(map, defender.position)?.terrain ?? 'open';
+    if (arc === 'front' && (p.intoFrontOf ?? []).includes(defender.type)) amount *= penalty;
+    if ((p.intoTerrain ?? []).includes(into)) amount *= penalty;
+    if (p.uphill === true && elevationMultiplier(map, attacker.position, defender.position) < 1)
+      amount *= penalty;
   }
   return { amount, arc };
+}
+
+/** When a unit type's charge is weakened (rules.json → shock.penalties). */
+interface ShockPenalties {
+  readonly intoFrontOf?: readonly string[];
+  readonly intoTerrain?: readonly string[];
+  readonly uphill?: boolean;
 }
 
 /** The seeded ±15% spread, U(0.85, 1.15). */
