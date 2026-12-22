@@ -18,10 +18,15 @@ Code: `src/ai/plan.ts` (`aiOrders(state, player)`), `src/ai/batch.ts` (AI-vs-AI)
 
 Made fresh every turn:
 
-1. **Where the enemy is:** the centre of the steady enemies in sight; if none are in sight, of where they were last seen; if none were ever seen, of the enemy's deployment zone. The centre usually falls between hexes, so every hex about as near as the nearest one counts as the centre (rounding to one hex pulled the army to one side).
+1. **Where the enemy is:** the centre of the steady enemies in sight; if none are in sight, of where they were last seen; if none were ever seen, of the enemy's deployment zone. Once the enemy has lost a unit and nothing is in sight or remembered, the army is **searching** (see below). The centre usually falls between hexes, so every hex about as near as the nearest one counts as the centre (rounding to one hex pulled the army to one side).
 2. **Objectives:** infantry and archers head for that centre. Cavalry heads for the hexes beside and behind the enemies it can see (their flank and rear arcs), so it works around the wings. With no steady enemy in sight, cavalry sweeps instead: toward routers it can see and every last-known marker, else along the enemy's home edge, where routers flee and rally.
-3. **Hunting:** when it has at least twice as many steady units as the enemies it sees, and sees at most 3, the army drops the line and every unit heads for the nearest enemy, closing in from all sides.
-4. **The infantry line:** how far the middle infantry unit can advance this turn. Infantry is penalised for ending ahead of that line, and archers for ending less than one hex behind it, so the army moves as a line rather than a stream. Cavalry is free of it.
+3. **Posture** (issue #53): the army compares its strength with the enemy's and picks one of four postures for every unit. Strength is each steady unit's points cost, scaled by the HP and endurance it has left. The enemy's is what the army knows: steady enemies in sight, as fog shows them, plus enemies last seen steady elsewhere, counted fresh.
+   - **Attack:** the enemy is in sight and the army is at least as strong (`attackRatio`, 1.0). The whole army commits: it drops the line, every unit heads for the nearest enemy it sees, and it fears threats less (`postureThreat.attack`, 0.3).
+   - **Fall back:** the army has half the enemy's strength or less (`fallBackRatio`, 0.5). Every unit heads for its own home edge, together, instead of fighting on one at a time.
+   - **Hold:** the army is weaker (below `holdRatio`, 0.8) and no unit is in contact yet. It stands and lets the enemy come to it; high ground, support and the line still count, but walking toward the enemy does not.
+   - **Advance:** anything else, for example before the enemy is first seen. The army moves up as a line.
+   - **Searching:** once the enemy has lost a unit, with no enemy in sight or remembered, every unit heads for the nearest hex of the enemy's side (deployment zone and home edge) that it cannot see now, with no line. This finds the last units hiding near their own edge.
+4. **The infantry line** (advance and hold only): how far the middle infantry unit can advance this turn. Infantry is penalised for ending ahead of that line, and archers for ending less than one hex behind it, so the army moves as a line rather than a stream. Cavalry is free of it.
 5. **Order of planning:** engaged units first, then nearest the enemy first. Each planned unit reserves the hex it will end in, so two units don't aim for the same hex, and a unit that will stay put isn't walked through.
 
 Distances are walking costs (terrain, woods, uphill, the river), not straight lines.
@@ -74,24 +79,23 @@ Each match uses the map's default armies, with each side's general drawn from th
 
 **Fairness board.** `AI_FAIRNESS=1` also plays an open board the size of River Crossing with no terrain, where Red's army is Blue's turned 180°. Neither side has an edge, so each should win about half; a lopsided result means the AI is biased.
 
-Latest run (40 matches each, seeds 1–40, 2026-12-21, after the designer's review):
+Latest run (40 matches each, seeds 1–40, 2026-12-21, River Crossing v2, with the army posture of issue #53):
 
-| Board          | Blue | Red | Median turns | First rout | Winner's HP left |
-| -------------- | ---- | --- | ------------ | ---------- | ---------------- |
-| Fairness board | 48%  | 53% | 28           | turn 1     | 49%              |
-| River Crossing | 65%  | 35% | 24           | turn 2.5   | 59%              |
+| Board          | Blue | Red | Median turns (before #53) | Ended by the match timer | Winner's HP left |
+| -------------- | ---- | --- | ------------------------- | ------------------------ | ---------------- |
+| Fairness board | 45%  | 55% | 20 (24)                   | 2 (4)                    | 51%              |
+| River Crossing | 40%  | 60% | 20 (29)                   | 2 (5)                    | 61%              |
 
-On the fairness board the sides are now even (before the tie fix: 26 to 4 for the bottom side). So River Crossing's Blue edge now comes from the map itself; the designer saw it flip to the top side when the terrain was turned 180°. Generals, in matches between two different ones: Bulwark 63%, Marksman 53%, Vanguard 35%.
+The side split is within the noise of 40 matches (about ±8 points either way). Generals, in matches between two different ones on River Crossing: Bulwark 44%, Marksman 53%, Vanguard 53%.
 
-Matches are still long, about 24 turns. Mop-up is only part of it: the losing army is down to 4 steady units around turn 10–17, because units break one at a time and routers rally, rather than the whole line breaking at once. Changing the weights (less fear of threats, more aggression, more pursuit) moved the median by 1–3 turns at most, within the noise of 16–40 matches. Getting to the GDD's 15–20 likely needs the army-level plan in issue #53 (committing the whole line, then running down routers), or a rules look at rally.
+Where the time went before #53: the losing army broke one unit at a time, and the winner advanced slowly as a line into the remnants. Committing the whole army when it is at least as strong, and hunting for the last units on their side once nothing is in sight, brings the median to 20, the top of the GDD's 15–20. What is left of the long tail (a few matches still go past 30) is mostly one or two fresh enemy units walking away along their own edge at the same speed as the chasers: under the win rule they keep the match going, and units of equal speed never catch them.
 
 ## Not yet
 
 - Looking a turn or two ahead with the engine (the GDD's optional step).
 - Difficulty levels.
-- A smarter army plan: holding the line, falling back to rally (issue #53), holding a hill, refusing a flank, keeping a reserve.
-- Searching for a hidden enemy once its last-known position turns out empty.
+- A smarter army plan: holding a hill, refusing a flank, keeping a reserve, cutting off a unit that walks away instead of following it.
 
 ## Tuning
 
-Every weight is in `src/data/ai.json`. Change one, run `npm run ai:batch`, compare. The tests in `src/ai/ai.test.ts` pin the behaviours that must hold whatever the weights: legal and fog-honest orders, cavalry hitting an engaged enemy's flank, archers shooting an engaged enemy and staying out of melee, pursuit of a router, and beating an army that only holds.
+Every weight is in `src/data/ai.json`. Change one, run `npm run ai:batch`, compare. The tests in `src/ai/ai.test.ts` pin the behaviours that must hold whatever the weights: legal and fog-honest orders, cavalry hitting an engaged enemy's flank, archers shooting an engaged enemy and staying out of melee, pursuit of a router, beating an army that only holds, and each posture (attack, fall back, hold, advance, searching).

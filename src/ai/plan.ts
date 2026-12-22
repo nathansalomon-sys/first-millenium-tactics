@@ -20,7 +20,7 @@
  * Weights live in src/data/ai.json. Everything is deterministic: same view,
  * same orders.
  */
-import { type Arc, type UnitType, ai as w, rules, units } from '../data';
+import { type Arc, type UnitType, ai as w, rules, sizes, unitCost, units } from '../data';
 import {
   type AttackKind,
   applyDamage,
@@ -45,7 +45,7 @@ import {
 import { homeEdge } from '../engine/rout';
 import { volleyProblem } from '../engine/sight';
 import { type MatchState, type Unit, isOnBoard, mpOf } from '../engine/unit';
-import { viewFor } from '../engine/vision';
+import { viewFor, visibleHexes } from '../engine/vision';
 
 /**
  * The AI's orders for `player`, planned from what that player can see. Pass
@@ -113,6 +113,8 @@ interface Plan {
   readonly line: number | null;
   /** Where each friend planned so far ends the turn. */
   readonly ends: Map<string, Hex>;
+  /** What the army as a whole does this turn. */
+  readonly posture: Posture;
 }
 
 function armyPlan(view: MatchState, player: PlayerId): Plan {
@@ -126,16 +128,32 @@ function armyPlan(view: MatchState, player: PlayerId): Plan {
   const remembered = (view.lastSeen?.[player] ?? [])
     .filter((s) => !enemies.some((e) => e.id === s.unitId))
     .map((s) => s.position);
+  // Once the enemy has lost units, and none is in sight or remembered, the
+  // army hunts for the rest: each unit heads for the nearest hex of the
+  // enemy's side (deployment zone and home edge) it cannot see now. Before
+  // that, it advances on the enemy's deployment zone.
+  const enemyHasLosses = view.units.some((u) => u.owner !== player && !isOnBoard(u));
+  const searching = seen.length === 0 && remembered.length === 0 && enemyHasLosses;
   const targets =
-    seen.length > 0 ? seen : remembered.length > 0 ? remembered : deploymentZone(view.map, other);
-  // Mop-up: with a big edge in numbers, the army stops keeping a line and
-  // every unit hunts the nearest enemy, closing in from all sides.
-  const ownSteady = view.units.filter((u) => u.owner === player && u.status === 'steady').length;
-  const hunting =
-    seen.length > 0 &&
-    seen.length <= w.huntAtMostEnemies &&
-    ownSteady >= w.huntOutnumberRatio * seen.length;
-  const centre = hunting ? [...seen] : centreHexes(view, targets);
+    seen.length > 0
+      ? seen
+      : remembered.length > 0
+        ? remembered
+        : searching
+          ? searchHexes(view, player)
+          : deploymentZone(view.map, other);
+  // The army's posture, from how its strength compares with the enemy's.
+  const posture = armyPosture(view, player, seen.length > 0);
+  // Attacking, every unit heads for the nearest enemy and the line is dropped;
+  // falling back, the whole army heads for its own home edge.
+  const centre =
+    posture === 'attack'
+      ? [...seen]
+      : posture === 'fallBack'
+        ? homeEdge(view.map, player)
+        : searching
+          ? targets
+          : centreHexes(view, targets);
 
   // Cavalry heads for the hexes beside and behind enemies it can see. With
   // none in sight it sweeps for the rest: routers it can see, then each
@@ -158,7 +176,7 @@ function armyPlan(view: MatchState, player: PlayerId): Plan {
     const key = `${type}|${flank}`;
     let f = fields.get(key);
     if (f === undefined) {
-      f = costField(view, flank ? sweep : centre, type);
+      f = costField(view, flank && posture !== 'fallBack' ? sweep : centre, type);
       fields.set(key, f);
     }
     return f;
@@ -172,8 +190,81 @@ function armyPlan(view: MatchState, player: PlayerId): Plan {
     .filter((u) => u.type === 'infantry')
     .map((u) => Math.max(0, distance(u, u.position) - mpOf(u)))
     .sort((a, b) => a - b);
-  const line = hunting || infantry.length === 0 ? null : infantry[Math.floor(infantry.length / 2)]!;
-  return { player, enemies, distance, line, ends: new Map() };
+  const keepsLine = !searching && (posture === 'advance' || posture === 'hold');
+  const line =
+    !keepsLine || infantry.length === 0 ? null : infantry[Math.floor(infantry.length / 2)]!;
+  return { player, enemies, distance, line, ends: new Map(), posture };
+}
+
+/**
+ * What the army as a whole does this turn (issue #53), from the strength it
+ * can see on each side (`armyStrength`):
+ * - attack: at least as strong (attackRatio) with the enemy in sight; the
+ *   whole army commits, drops the line, heads for the nearest enemies and
+ *   fears threats less (postureThreat);
+ * - fallBack: clearly beaten; the army withdraws to its home edge and stands
+ *   there together, rather than scattering;
+ * - hold: weaker, and not yet in contact; it stays where it is and waits
+ *   (high ground and support still count);
+ * - advance: otherwise; it advances as a line.
+ */
+export type Posture = 'advance' | 'attack' | 'hold' | 'fallBack';
+
+export function armyPosture(view: MatchState, player: PlayerId, enemyInSight: boolean): Posture {
+  const own = armyStrength(view, player);
+  const theirs = enemyStrength(view, player);
+  if (theirs === 0) return 'advance';
+  const ratio = own / theirs;
+  if (ratio <= w.fallBackRatio) return 'fallBack';
+  if (enemyInSight && ratio >= w.attackRatio) return 'attack';
+  const inContact = view.units.some(
+    (u) => u.owner === player && u.status === 'steady' && isEngaged(view, u),
+  );
+  if (ratio < w.holdRatio && !inContact) return 'hold';
+  return 'advance';
+}
+
+/** A unit's fighting worth: its points cost, scaled by the HP and endurance it has left. */
+function unitStrength(type: UnitType, size: Unit['size'], hp: number, endurance: number): number {
+  const fresh = Math.min(endurance, rules.endurance.max) / rules.endurance.max;
+  return unitCost(type, size) * (hp / sizes[size].hp) * fresh;
+}
+
+/** The player's own steady units' strength. */
+function armyStrength(view: MatchState, player: PlayerId): number {
+  return view.units
+    .filter((u) => u.owner === player && u.status === 'steady')
+    .reduce((sum, u) => sum + unitStrength(u.type, u.size, u.hp, u.endurance), 0);
+}
+
+/**
+ * The enemy's strength as the player knows it: steady enemies in sight (HP
+ * and endurance as fog shows them), plus enemies last seen steady elsewhere,
+ * counted fresh.
+ */
+function enemyStrength(view: MatchState, player: PlayerId): number {
+  const inSight = view.units.filter((u) => u.owner !== player && isOnBoard(u));
+  const visible = inSight
+    .filter((u) => u.status === 'steady')
+    .reduce((sum, u) => sum + unitStrength(u.type, u.size, u.hp, u.endurance), 0);
+  const remembered = (view.lastSeen?.[player] ?? [])
+    .filter((s) => !s.routing && !inSight.some((u) => u.id === s.unitId))
+    .reduce(
+      (sum, s) => sum + unitStrength(s.type, s.size, sizes[s.size].hp, rules.endurance.max),
+      0,
+    );
+  return visible + remembered;
+}
+
+/** The enemy's side of the board (deployment zone and home edge) that `player` cannot see now; all of it if every hex is in sight. */
+function searchHexes(view: MatchState, player: PlayerId): Hex[] {
+  const other: PlayerId = player === 'A' ? 'B' : 'A';
+  const side = [...deploymentZone(view.map, other), ...homeEdge(view.map, other)].filter((h) =>
+    isPassable(view.map, h),
+  );
+  const inSight = visibleHexes(view, player);
+  const hidden = side.filter((h) => !inSight.has(hexKey(h)));
+  return hidden.length > 0 ? hidden : side;
 }
 
 /**
@@ -508,7 +599,7 @@ function threat(view: MatchState, plan: Plan, at: Unit, adjacent: readonly Unit[
     hits.push(loss * (d <= reach ? 1 : w.threatOutOfReach));
   }
   hits.sort((a, b) => b - a);
-  return w.threat * ((hits[0] ?? 0) + (hits[1] ?? 0) * 0.5);
+  return w.postureThreat[plan.posture] * w.threat * ((hits[0] ?? 0) + (hits[1] ?? 0) * 0.5);
 }
 
 /** The best attack `at` could make next turn from here. */
@@ -543,6 +634,8 @@ function volleyValue(view: MatchState, at: Unit, target: Unit): number {
 
 /** Closer to the objective, without running ahead of the infantry line. */
 function progress(plan: Plan, unit: Unit, at: Unit): number {
+  // Holding, the army doesn't press forward.
+  if (plan.posture === 'hold') return 0;
   const from = plan.distance(unit, unit.position);
   const to = plan.distance(unit, at.position);
   let v = (from - to) * w.progress;
