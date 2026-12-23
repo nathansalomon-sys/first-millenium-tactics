@@ -30,7 +30,14 @@ import {
 } from '../engine/damage';
 import { type Facing, FACINGS, arcOf, turnCost, turnSteps } from '../engine/facing';
 import { type Hex, hexDistance, hexKey, neighbors } from '../engine/hex';
-import { type PlayerId, allHexes, cellAt, deploymentZone, isPassable } from '../engine/map';
+import {
+  type PlayerId,
+  allHexes,
+  cellAt,
+  deploymentZone,
+  isPassable,
+  opponent,
+} from '../engine/map';
 import { stepCost } from '../engine/movement';
 import { type Order, orderProblem } from '../engine/orders';
 import {
@@ -44,7 +51,8 @@ import {
 } from '../engine/range';
 import { homeEdge } from '../engine/rout';
 import { volleyProblem } from '../engine/sight';
-import { type MatchState, type Unit, isOnBoard, mpOf } from '../engine/unit';
+import { type MatchState, type Unit, createUnit, isOnBoard, mpOf } from '../engine/unit';
+import { strength } from '../engine/victory';
 import { viewFor, visibleHexes } from '../engine/vision';
 
 /**
@@ -120,7 +128,7 @@ interface Plan {
 function armyPlan(view: MatchState, player: PlayerId): Plan {
   const enemies = view.units.filter((u) => u.owner !== player && isOnBoard(u));
   const steadyEnemies = enemies.filter((u) => u.status === 'steady');
-  const other: PlayerId = player === 'A' ? 'B' : 'A';
+  const other: PlayerId = opponent(player);
 
   // Where the enemy army is: the ones in sight, else where they were last
   // seen, else their deployment zone.
@@ -215,13 +223,41 @@ export function armyPosture(view: MatchState, player: PlayerId, enemyInSight: bo
   const theirs = enemyStrength(view, player);
   if (theirs === 0) return 'advance';
   const ratio = own / theirs;
+  // Behind on time (issue #66), waiting loses: with the enemy in sight, the
+  // army commits instead of holding or falling back.
+  const behind = (): boolean => enemyInSight && losingOnTime(view, player);
   if (ratio <= w.fallBackRatio) return 'fallBack';
   if (enemyInSight && ratio >= w.attackRatio) return 'attack';
   const inContact = view.units.some(
     (u) => u.owner === player && u.status === 'steady' && isEngaged(view, u),
   );
-  if (ratio < w.holdRatio && !inContact) return 'hold';
+  if (ratio < w.holdRatio && !inContact)
+    return behind() ? 'attack' : losingOnTime(view, player) ? 'advance' : 'hold';
   return 'advance';
+}
+
+/**
+ * Whether the player would lose if the match timer ran out now (issue #66),
+ * judged as `matchResult` does (HP%, then endurance %) from what the player
+ * knows: its own units exactly, and of the enemy the units in sight as fog
+ * shows them, units last seen elsewhere as they were seen (counted fresh),
+ * and units known to be gone. A weaker army holds only while a time-out would
+ * go its way, so if both sides wait, the one behind has to move.
+ */
+export function losingOnTime(view: MatchState, player: PlayerId): boolean {
+  const known = new Set(view.units.map((u) => u.id));
+  const other: PlayerId = opponent(player);
+  const remembered = (view.lastSeen?.[player] ?? [])
+    .filter((s) => !known.has(s.unitId))
+    .map((s) => createUnit(s.unitId, other, s.type, s.size, s.position, s.facing));
+  const estimate = { ...view, units: [...view.units, ...remembered] };
+  const own = strength(estimate, player);
+  const theirs = strength(estimate, other);
+  // Level on HP%: endurance % decides, as at the real time-out.
+  const eps = 1e-9;
+  const hpLead = own.hp - theirs.hp;
+  if (Math.abs(hpLead) <= eps) return own.endurance - theirs.endurance < -eps;
+  return hpLead < -w.holdTimeMargin;
 }
 
 /** A unit's fighting worth: its points cost, scaled by the HP and endurance it has left. */
@@ -258,7 +294,7 @@ function enemyStrength(view: MatchState, player: PlayerId): number {
 
 /** The enemy's side of the board (deployment zone and home edge) that `player` cannot see now; all of it if every hex is in sight. */
 function searchHexes(view: MatchState, player: PlayerId): Hex[] {
-  const other: PlayerId = player === 'A' ? 'B' : 'A';
+  const other: PlayerId = opponent(player);
   const side = [...deploymentZone(view.map, other), ...homeEdge(view.map, other)].filter((h) =>
     isPassable(view.map, h),
   );

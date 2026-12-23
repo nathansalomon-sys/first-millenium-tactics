@@ -14,7 +14,7 @@ import { matchResult } from '../engine/victory';
 import { isVisibleTo } from '../engine/vision';
 import { MAPS } from '../render/maps';
 import { formatSummary, playAiMatch, summarize } from './batch';
-import { aiOrders, aiView, armyPosture } from './plan';
+import { aiOrders, aiView, armyPosture, losingOnTime } from './plan';
 
 /** An open 12 x 9 field; Blue's zone on the left, Red's on the right. */
 const field = loadMap({
@@ -185,6 +185,58 @@ describe('army posture (#53)', () => {
     ]);
     expect(posture(state, 'A')).toBe('hold');
     for (const id of ['A1', 'A2', 'A3']) expect(col(endOf(state, id))).toBeLessThanOrEqual(2);
+  });
+
+  describe('a weaker army holds only while a time-out would go its way (#66)', () => {
+    // A is weaker (3 infantry against 3 infantry and archers) and not in contact.
+    const weaker = (extra: Unit[] = []) =>
+      match(field, [
+        unit('A1', 'infantry', 2, 3, EAST),
+        unit('A2', 'infantry', 2, 5, EAST),
+        unit('A3', 'infantry', 2, 7, EAST),
+        unit('B1', 'infantry', 8, 2, WEST),
+        unit('B2', 'infantry', 8, 4, WEST),
+        unit('B3', 'infantry', 8, 6, WEST),
+        unit('B4', 'archers', 9, 4, WEST),
+        ...extra,
+      ]);
+    const gone = (id: string): Unit => ({
+      ...unit(id, 'infantry', 0, 0, EAST),
+      status: 'destroyed',
+    });
+
+    it('ahead on HP%, it holds', () => {
+      const state = weaker([gone('B5')]);
+      expect(losingOnTime(aiView(state, 'A'), 'A')).toBe(false);
+      expect(posture(state, 'A')).toBe('hold');
+    });
+
+    it('behind on HP%, with the enemy in sight, it commits (attack)', () => {
+      const state = weaker([gone('A4')]);
+      expect(losingOnTime(aiView(state, 'A'), 'A')).toBe(true);
+      expect(posture(state, 'A')).toBe('attack');
+    });
+
+    it('level on HP%, endurance decides', () => {
+      const level = weaker();
+      expect(posture(level, 'A')).toBe('hold');
+      const tired = {
+        ...level,
+        units: level.units.map((u) => (u.owner === 'A' ? { ...u, endurance: 80 } : u)),
+      };
+      expect(losingOnTime(aiView(tired, 'A'), 'A')).toBe(true);
+      expect(posture(tired, 'A')).toBe('attack');
+    });
+
+    it('is fog-honest: enemy HP it cannot see does not change the decision', () => {
+      const state = { ...weaker(), fog: true };
+      const hurt = {
+        ...state,
+        units: state.units.map((u) => (u.owner === 'B' ? { ...u, hp: Math.round(u.hp / 3) } : u)),
+      };
+      expect(losingOnTime(aiView(hurt, 'A'), 'A')).toBe(losingOnTime(aiView(state, 'A'), 'A'));
+      expect(posture(hurt, 'A')).toBe(posture(state, 'A'));
+    });
   });
 
   it('with the enemy broken and out of sight, the army hunts for the rest on their side', () => {
